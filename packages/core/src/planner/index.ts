@@ -46,12 +46,25 @@ export interface PlannerConfig {
   examples?: FewShotExample[];
 }
 
+/** One prior attempt that failed, used by the corrector to re-plan. */
+export interface PriorAttempt {
+  /** The SQL that was generated and failed (or returned suspicious results). */
+  sql: string;
+  /** The error message or zero-row explanation from the executor/corrector. */
+  error: string;
+}
+
 export interface PlanOptions {
   /**
    * Per-call few-shot example override. Falls back to the config-level
    * examples, then the built-in Census examples.
    */
   examples?: FewShotExample[];
+  /**
+   * Prior failed attempts to include in the prompt so the model can learn
+   * from its mistakes. Populated by the corrector on retry calls.
+   */
+  errorContext?: PriorAttempt[];
 }
 
 export interface Planner {
@@ -108,7 +121,7 @@ export function createPlanner(config: PlannerConfig = {}): Planner {
       options: PlanOptions = {},
     ): Promise<PlanResult> {
       const examples = options.examples ?? configExamples;
-      const userMessage = buildUserMessage(question, context, examples);
+      const userMessage = buildUserMessage(question, context, examples, options.errorContext);
 
       const result = await agent.generate(userMessage, {
         structuredOutput: { schema: planResultSchema },
@@ -125,3 +138,4 @@ export function createPlanner(config: PlannerConfig = {}): Planner {
 
 export { SYSTEM_PROMPT, DEFAULT_FEW_SHOT_EXAMPLES, formatSchemaContext, buildUserMessage } from "./prompt.js";
 export type { FewShotExample } from "./prompt.js";
+export type { PriorAttempt };

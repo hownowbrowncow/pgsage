@@ -267,12 +267,14 @@ export function formatSchemaContext(chunks: RetrievedSchemaChunk[]): string {
 
 /**
  * Builds the full user message to send to the planning agent.
- * Includes the schema context, optional few-shot examples, and the question.
+ * Includes the schema context, optional few-shot examples, optional prior
+ * failed attempts (errorContext), and the question.
  */
 export function buildUserMessage(
   question: string,
   context: RetrievedSchemaChunk[],
   examples: FewShotExample[],
+  errorContext?: { sql: string; error: string }[],
 ): string {
   const parts: string[] = [];
 
@@ -294,6 +296,26 @@ export function buildUserMessage(
       parts.push("```json");
       parts.push(JSON.stringify(ex.result, null, 2));
       parts.push("```");
+      parts.push("");
+    }
+  }
+
+  // Prior failed attempts (correction context)
+  if (errorContext && errorContext.length > 0) {
+    parts.push("## Prior Attempts (Failed)");
+    parts.push(
+      "The following SQL queries were generated previously but failed. " +
+        "Study the errors and produce a corrected query that avoids these mistakes.",
+    );
+    parts.push("");
+    for (let i = 0; i < errorContext.length; i++) {
+      const attempt = errorContext[i]!;
+      parts.push(`### Attempt ${i + 1}`);
+      parts.push("SQL:");
+      parts.push("```sql");
+      parts.push(attempt.sql);
+      parts.push("```");
+      parts.push(`Error: ${attempt.error}`);
       parts.push("");
     }
   }
