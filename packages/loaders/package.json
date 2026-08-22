@@ -14,8 +14,8 @@
     "typecheck": "tsc -p tsconfig.typecheck.json",
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests",
-    "load:census": "tsx src/census/index.ts",
-    "load:census:smoke": "tsx src/census/index.ts --smoke"
+    "load:census": "tsx --env-file=../../.env src/census/index.ts",
+    "load:census:smoke": "tsx --env-file=../../.env src/census/index.ts --smoke"
   },
   "dependencies": {
     "@pgsage/core": "workspace:*",
