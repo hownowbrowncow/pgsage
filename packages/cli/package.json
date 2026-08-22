@@ -1,0 +1,29 @@
+{
+  "name": "@pgsage/cli",
+  "version": "0.1.0",
+  "description": "CLI wrapper for the pgsage SDK: npx pgsage query \"...\"",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "pgsage": "./dist/index.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.typecheck.json",
+    "lint": "eslint .",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@pgsage/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "26.2.0",
+    "typescript": "6.0.3",
+    "vitest": "4.1.11"
+  }
+}
