@@ -17,7 +17,7 @@ describe("@pgsage/core", () => {
     expect(typeof pgsage.planner.createPlanner).toBe("function");
   });
 
-  it("remaining stage stubs throw a clear not-implemented error until built out", async () => {
-    await expect(pgsage.orchestrator.query("test question")).rejects.toThrow("Not implemented");
+  it("orchestrator.query() directs callers to use createAgent()", async () => {
+    await expect(pgsage.orchestrator.query("test question")).rejects.toThrow("createAgent");
   });
 });

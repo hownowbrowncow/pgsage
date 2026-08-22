@@ -1,0 +1,223 @@
+import { describe, it, expect, vi } from "vitest";
+import { createAgent } from "./index.js";
+import type { OrchestratorConfig } from "./index.js";
+import type pg from "pg";
+
+// ---------------------------------------------------------------------------
+// Mock factories
+// ---------------------------------------------------------------------------
+
+/** Minimal pg Pool mock that records queries and returns preset results. */
+function makePool(
+  explainCost = 100,
+  explainRows = 50,
+  execRows: Record<string, unknown>[] = [{ id: 1, value: "test" }],
+): InstanceType<typeof pg.Pool> {
+  const release = vi.fn();
+  const client = {
+    query: vi.fn((sql: string) => {
+      // First call per client is always SET LOCAL statement_timeout
+      if (sql.startsWith("SET LOCAL")) return Promise.resolve({ rows: [], fields: [] });
+      // Execute query
+      return Promise.resolve({
+        rows: execRows,
+        fields: execRows.length > 0
+          ? Object.keys(execRows[0]!).map((name) => ({ name }))
+          : [],
+      });
+    }),
+    release,
+  };
+
+  return {
+    query: vi.fn((sql: string) => {
+      // EXPLAIN calls come through the pool directly (not via connect())
+      if (sql.startsWith("EXPLAIN")) {
+        return Promise.resolve({
+          rows: [{
+            "QUERY PLAN": [{
+              Plan: { "Total Cost": explainCost, "Plan Rows": explainRows },
+            }],
+          }],
+        });
+      }
+      return Promise.resolve({ rows: [], fields: [] });
+    }),
+    connect: vi.fn().mockResolvedValue(client),
+  } as unknown as InstanceType<typeof pg.Pool>;
+}
+
+/** Minimal embedder mock that returns a fixed 1024-dim vector. */
+function makeEmbedder() {
+  return {
+    dimensions: 1024,
+    modelId: "mock-embedder",
+    embed: vi.fn().mockResolvedValue({ embeddings: [new Array(1024).fill(0.1) as number[]] }),
+  };
+}
+
+/** Minimal retriever mock — patches the module to bypass pgvector. */
+async function withMockedRetrieve<T>(
+  mockChunks: unknown[],
+  fn: () => Promise<T>,
+): Promise<T> {
+  const retrieverMod = await import("../retriever/index.js");
+  const spy = vi.spyOn(retrieverMod, "retrieve").mockResolvedValue(mockChunks as never);
+  try {
+    return await fn();
+  } finally {
+    spy.mockRestore();
+  }
+}
+
+/** Minimal planner mock — patches createPlanner to return a fixed plan. */
+async function withMockedPlanner<T>(
+  sql: string,
+  assumptions: string[],
+  fn: () => Promise<T>,
+): Promise<T> {
+  const plannerMod = await import("../planner/index.js");
+  const spy = vi.spyOn(plannerMod, "createPlanner").mockReturnValue({
+    plan: vi.fn().mockResolvedValue({ sql, assumptions }),
+  });
+  try {
+    return await fn();
+  } finally {
+    spy.mockRestore();
+  }
+}
+
+function makeConfig(overrides: Partial<OrchestratorConfig> = {}): OrchestratorConfig {
+  return {
+    pool: makePool(),
+    readonlyPool: makePool(),
+    embedder: makeEmbedder(),
+    ...overrides,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("createAgent()", () => {
+  it("returns a QueryResponse with expected shape", async () => {
+    const config = makeConfig();
+
+    await withMockedRetrieve([], async () => {
+      await withMockedPlanner("SELECT id, value FROM public.foo LIMIT 10", [], async () => {
+        const agent = createAgent(config);
+        const result = await agent.query("test question");
+
+        expect(result).toMatchObject({
+          sql: expect.stringContaining("SELECT") as unknown,
+          assumptions: expect.any(Array) as unknown,
+          rows: expect.any(Array) as unknown,
+          rowCount: expect.any(Number) as unknown,
+          fields: expect.any(Array) as unknown,
+          truncated: expect.any(Boolean) as unknown,
+          attempts: expect.any(Array) as unknown,
+          answer: expect.any(String) as unknown,
+        });
+      });
+    });
+  });
+
+  it("rejects when the generated SQL fails validation", async () => {
+    const config = makeConfig();
+
+    await withMockedRetrieve([], async () => {
+      // Planner emits a DROP statement — validator must reject it
+      await withMockedPlanner("DROP TABLE public.foo", [], async () => {
+        const agent = createAgent(config);
+        await expect(agent.query("test question")).rejects.toThrow(/validation failed/i);
+      });
+    });
+  });
+
+  it("rejects when the cost estimate exceeds the threshold", async () => {
+    // Set a very low cost threshold so any query triggers it
+    const config = makeConfig({
+      pool: makePool(999_999_999, 50), // huge cost
+      costThreshold: 1,
+    });
+
+    await withMockedRetrieve([], async () => {
+      await withMockedPlanner("SELECT * FROM public.foo", [], async () => {
+        const agent = createAgent(config);
+        await expect(agent.query("test question")).rejects.toThrow(/cost check failed/i);
+      });
+    });
+  });
+
+  it("includes assumptions in the response", async () => {
+    const config = makeConfig();
+
+    await withMockedRetrieve([], async () => {
+      await withMockedPlanner("SELECT 1 LIMIT 1", ["Assuming county-level only"], async () => {
+        const agent = createAgent(config);
+        const result = await agent.query("test question");
+        expect(result.assumptions).toContain("Assuming county-level only");
+      });
+    });
+  });
+
+  it("answer contains the question and row count", async () => {
+    const config = makeConfig();
+
+    await withMockedRetrieve([], async () => {
+      await withMockedPlanner("SELECT 1 LIMIT 1", [], async () => {
+        const agent = createAgent(config);
+        const result = await agent.query("What is the median income?");
+        expect(result.answer).toContain("What is the median income?");
+        expect(result.answer).toContain("1"); // row count
+      });
+    });
+  });
+
+  it("answer notes no results when rowCount is 0", async () => {
+    const config = makeConfig({
+      readonlyPool: makePool(100, 50, []), // empty rows
+    });
+
+    await withMockedRetrieve([], async () => {
+      await withMockedPlanner(
+        "SELECT * FROM public.foo WHERE id = 'nonexistent' LIMIT 10",
+        [],
+        async () => {
+          const agent = createAgent(config);
+          const result = await agent.query("Find something nonexistent");
+          expect(result.answer).toContain("No results found");
+        },
+      );
+    });
+  });
+
+  it("throws when correction is exhausted", async () => {
+    // Pool that always fails execute queries
+    const release = vi.fn();
+    let callCount = 0;
+    const failClient = {
+      query: vi.fn(() => {
+        callCount++;
+        if (callCount === 1) return Promise.resolve({ rows: [], fields: [] }); // SET LOCAL
+        return Promise.reject(new Error("always fails"));
+      }),
+      release,
+    };
+    const failPool = makePool(); // for EXPLAIN
+    vi.spyOn(failPool, "connect").mockResolvedValue(failClient as never);
+
+    const config = makeConfig({
+      readonlyPool: failPool,
+      maxRetries: 1,
+    });
+
+    await withMockedRetrieve([], async () => {
+      await withMockedPlanner("SELECT * FROM public.foo", [], async () => {
+        const agent = createAgent(config);
+        await expect(agent.query("test question")).rejects.toThrow(/could not produce/i);
+      });
+    });
+  });
+});

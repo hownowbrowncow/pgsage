@@ -138,4 +138,3 @@ export function createPlanner(config: PlannerConfig = {}): Planner {
 
 export { SYSTEM_PROMPT, DEFAULT_FEW_SHOT_EXAMPLES, formatSchemaContext, buildUserMessage } from "./prompt.js";
 export type { FewShotExample } from "./prompt.js";
-export type { PriorAttempt };
