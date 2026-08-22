@@ -22,17 +22,35 @@ function makeVoyageResponse(count: number, model = "voyage-4-lite") {
   };
 }
 
-function mockFetch(responses: Array<{ ok: boolean; status: number; body: unknown }>) {
+interface MockResponse {
+  ok: boolean;
+  status: number;
+  body: unknown;
+}
+
+function mockFetch(responses: MockResponse[]) {
   let call = 0;
-  return vi.fn(async () => {
+  return vi.fn(() => {
     const r = responses[call++] ?? responses.at(-1)!;
-    return {
+    return Promise.resolve({
       ok: r.ok,
       status: r.status,
       statusText: `HTTP ${r.status}`,
-      json: async () => r.body,
-    } as unknown as Response;
+      json: () => Promise.resolve(r.body),
+    } as unknown as Response);
   });
+}
+
+interface ParsedRequestBody {
+  input: string[];
+  model: string;
+  input_type: string | null;
+  truncation: boolean;
+  output_dimension: number | null;
+}
+
+function parseRequestBody(init: RequestInit): ParsedRequestBody {
+  return JSON.parse(init.body as string) as ParsedRequestBody;
 }
 
 // ---------------------------------------------------------------------------
@@ -100,7 +118,7 @@ describe("VoyageEmbeddingProvider — embed()", () => {
     const provider = new VoyageEmbeddingProvider({ apiKey: "test-key" });
     await provider.embed(["hello"], "document");
     const [, init] = vi.mocked(fetch).mock.calls[0]!;
-    const body = JSON.parse((init as RequestInit).body as string);
+    const body = parseRequestBody(init as RequestInit);
     expect(body.input_type).toBe("document");
   });
 
@@ -108,7 +126,7 @@ describe("VoyageEmbeddingProvider — embed()", () => {
     const provider = new VoyageEmbeddingProvider({ apiKey: "test-key" });
     await provider.embed(["hello"], "query");
     const [, init] = vi.mocked(fetch).mock.calls[0]!;
-    const body = JSON.parse((init as RequestInit).body as string);
+    const body = parseRequestBody(init as RequestInit);
     expect(body.input_type).toBe("query");
   });
 
@@ -116,7 +134,7 @@ describe("VoyageEmbeddingProvider — embed()", () => {
     const provider = new VoyageEmbeddingProvider({ apiKey: "test-key" });
     await provider.embed(["hello"]);
     const [, init] = vi.mocked(fetch).mock.calls[0]!;
-    const body = JSON.parse((init as RequestInit).body as string);
+    const body = parseRequestBody(init as RequestInit);
     expect(body.input_type).toBeNull();
   });
 
@@ -127,7 +145,7 @@ describe("VoyageEmbeddingProvider — embed()", () => {
     });
     await provider.embed(["hello"]);
     const [, init] = vi.mocked(fetch).mock.calls[0]!;
-    const body = JSON.parse((init as RequestInit).body as string);
+    const body = parseRequestBody(init as RequestInit);
     expect(body.output_dimension).toBe(512);
   });
 

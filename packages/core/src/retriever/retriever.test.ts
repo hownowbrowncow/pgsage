@@ -37,13 +37,14 @@ const VOYAGE_API_KEY = process.env["VOYAGE_API_KEY"] ?? "";
 
 function makeProvider(dims = 1024): EmbeddingProvider {
   const embed = vi.fn(
-    async (texts: string[]): Promise<EmbeddingResult> => ({
-      embeddings: texts.map((_, i) =>
-        Array.from({ length: dims }, (__, d) => (i + d) * 0.001),
-      ),
-      totalTokens: texts.length * 10,
-      model: "mock-model",
-    }),
+    (texts: string[]): Promise<EmbeddingResult> =>
+      Promise.resolve({
+        embeddings: texts.map((_, i) =>
+          Array.from({ length: dims }, (__, d) => (i + d) * 0.001),
+        ),
+        totalTokens: texts.length * 10,
+        model: "mock-model",
+      }),
   );
   return { embed, dimensions: dims, modelId: "mock-model" };
 }
@@ -223,7 +224,9 @@ describe("indexSchema() — unit (mock DB)", () => {
 
     await indexSchema(mockPool, schema, provider);
 
-    expect(provider.embed).toHaveBeenCalledWith(expect.any(Array), "document");
+    // provider.embed is a vi.fn() from makeProvider(); cast to access mock state
+    const embedMock = provider.embed as ReturnType<typeof vi.fn>;
+    expect(embedMock).toHaveBeenCalledWith(expect.any(Array), "document");
   });
 
   it("generates 1 table chunk + N column chunks per table", async () => {
@@ -235,11 +238,11 @@ describe("indexSchema() — unit (mock DB)", () => {
 
     const insertedTexts: string[] = [];
     const mockClient = {
-      query: vi.fn().mockImplementation(async (sql: string, params?: unknown[]) => {
+      query: vi.fn().mockImplementation((sql: string, params?: unknown[]) => {
         if (typeof sql === "string" && sql.includes("INSERT")) {
           insertedTexts.push(params?.[2] as string); // content is $3
         }
-        return { rows: [] };
+        return Promise.resolve({ rows: [] });
       }),
       release: vi.fn(),
     };
@@ -262,7 +265,8 @@ describe("indexSchema() — unit (mock DB)", () => {
     const result = await indexSchema(mockPool, emptySchema, provider);
     expect(result.rowsUpserted).toBe(0);
     expect(result.totalTokens).toBe(0);
-    expect(provider.embed).not.toHaveBeenCalled();
+    const embedMock = provider.embed as ReturnType<typeof vi.fn>;
+    expect(embedMock).not.toHaveBeenCalled();
   });
 });
 
@@ -275,7 +279,8 @@ describe("retrieve() — unit (mock provider, mock DB)", () => {
 
     await retrieve(mockPool, "what is the median income?", provider);
 
-    expect(provider.embed).toHaveBeenCalledWith(
+    const embedMock = provider.embed as ReturnType<typeof vi.fn>;
+    expect(embedMock).toHaveBeenCalledWith(
       ["what is the median income?"],
       "query",
     );
@@ -285,9 +290,9 @@ describe("retrieve() — unit (mock provider, mock DB)", () => {
     const provider = makeProvider();
     let capturedParams: unknown[] = [];
     const mockPool = {
-      query: vi.fn().mockImplementation(async (_sql: string, params: unknown[]) => {
+      query: vi.fn().mockImplementation((_sql: string, params: unknown[]) => {
         capturedParams = params;
-        return { rows: [] };
+        return Promise.resolve({ rows: [] });
       }),
     } as unknown as InstanceType<typeof Pool>;
 

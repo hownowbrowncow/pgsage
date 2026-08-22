@@ -155,7 +155,7 @@ export async function indexSchema(
   pool: Pool,
   schema: IntrospectedSchema,
   provider: EmbeddingProvider,
-  options: IndexSchemaOptions = {},
+  _options: IndexSchemaOptions = {},
 ): Promise<IndexSchemaResult> {
   if (schema.tables.length === 0) {
     return { rowsUpserted: 0, totalTokens: 0 };

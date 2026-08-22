@@ -33,7 +33,7 @@ export interface EmbeddingProvider {
    *                   'query' for user questions.  Allows providers like
    *                   Voyage to prepend retrieval-optimised prompts.
    */
-  embed(texts: string[], inputType?: EmbeddingInputType): Promise<EmbeddingResult>;
+  embed(this: void, texts: string[], inputType?: EmbeddingInputType): Promise<EmbeddingResult>;
 
   /** Number of dimensions in each returned vector. */
   readonly dimensions: number;
