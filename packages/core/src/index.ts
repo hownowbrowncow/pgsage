@@ -1,3 +1,5 @@
+export * as db from "./db/index.js";
+export * as embeddings from "./embeddings/index.js";
 export * as introspector from "./introspector/index.js";
 export * as retriever from "./retriever/index.js";
 export * as planner from "./planner/index.js";
