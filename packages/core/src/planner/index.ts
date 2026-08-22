@@ -1,17 +1,127 @@
 /**
  * Planner
  *
- * Calls Claude with the retrieved schema context + few-shot examples to
- * generate a SQL query plus stated assumptions about ambiguous terms.
+ * Calls Claude (via Mastra Agent) with the retrieved schema context and
+ * few-shot examples to generate a SQL query plus stated assumptions about
+ * ambiguous terms.
  *
- * Not yet implemented — Phase 2.
+ * Usage:
+ *   const planner = createPlanner({ model: "anthropic/claude-sonnet-4-6" });
+ *   const result = await planner.plan(question, retrievedChunks);
+ *   // result.sql — the generated SELECT query
+ *   // result.assumptions — list of interpretive assumptions
  */
 
+import { Agent } from "@mastra/core/agent";
+import { z } from "zod";
+import type { RetrievedSchemaChunk } from "../retriever/index.js";
+import {
+  SYSTEM_PROMPT,
+  DEFAULT_FEW_SHOT_EXAMPLES,
+  buildUserMessage,
+  type FewShotExample,
+} from "./prompt.js";
+
+// ---------------------------------------------------------------------------
+// Public types
+// ---------------------------------------------------------------------------
+
 export interface PlanResult {
+  /** The generated PostgreSQL SELECT query. Empty string if no query could be produced. */
   sql: string;
+  /** Plain-English assumptions made about ambiguous terms or requirements. */
   assumptions: string[];
 }
 
-export function plan(_question: string): Promise<PlanResult> {
-  return Promise.reject(new Error("Not implemented: planner.plan()"));
+export interface PlannerConfig {
+  /**
+   * Mastra model router string.
+   * @default "anthropic/claude-sonnet-4-6"
+   */
+  model?: string;
+  /**
+   * Override the default few-shot examples sent with every plan call.
+   * Pass an empty array to disable examples.
+   */
+  examples?: FewShotExample[];
 }
+
+export interface PlanOptions {
+  /**
+   * Per-call few-shot example override. Falls back to the config-level
+   * examples, then the built-in Census examples.
+   */
+  examples?: FewShotExample[];
+}
+
+export interface Planner {
+  /**
+   * Generate a SQL query and assumptions for a natural-language question.
+   *
+   * @param question  The user's natural-language question.
+   * @param context   Schema chunks retrieved from pgvector similarity search.
+   * @param options   Optional per-call overrides.
+   */
+  plan(
+    question: string,
+    context: RetrievedSchemaChunk[],
+    options?: PlanOptions,
+  ): Promise<PlanResult>;
+}
+
+// ---------------------------------------------------------------------------
+// Zod schema for structured output
+// ---------------------------------------------------------------------------
+
+const planResultSchema = z.object({
+  sql: z.string().describe("A valid PostgreSQL SELECT query, or empty string if none can be produced"),
+  assumptions: z
+    .array(z.string())
+    .describe("Plain-English assumptions about ambiguous terms or interpretations"),
+});
+
+// ---------------------------------------------------------------------------
+// Factory
+// ---------------------------------------------------------------------------
+
+/**
+ * Creates a reusable Planner that wraps a Mastra Agent.
+ * The Agent is instantiated once and reused across all plan() calls.
+ *
+ * Requires the ANTHROPIC_API_KEY environment variable to be set.
+ */
+export function createPlanner(config: PlannerConfig = {}): Planner {
+  const modelId = config.model ?? "anthropic/claude-sonnet-4-6";
+  const configExamples = config.examples ?? DEFAULT_FEW_SHOT_EXAMPLES;
+
+  const agent = new Agent({
+    id: "pgsage-planner",
+    name: "pgsage-planner",
+    instructions: SYSTEM_PROMPT,
+    model: modelId,
+  });
+
+  return {
+    async plan(
+      question: string,
+      context: RetrievedSchemaChunk[],
+      options: PlanOptions = {},
+    ): Promise<PlanResult> {
+      const examples = options.examples ?? configExamples;
+      const userMessage = buildUserMessage(question, context, examples);
+
+      const result = await agent.generate(userMessage, {
+        structuredOutput: { schema: planResultSchema },
+      });
+
+      return result.object;
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Convenience re-exports
+// ---------------------------------------------------------------------------
+
+export { SYSTEM_PROMPT, DEFAULT_FEW_SHOT_EXAMPLES, formatSchemaContext, buildUserMessage } from "./prompt.js";
+export type { FewShotExample } from "./prompt.js";

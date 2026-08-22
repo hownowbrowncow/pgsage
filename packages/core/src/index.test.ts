@@ -13,7 +13,11 @@ describe("@pgsage/core", () => {
     expect(pgsage.orchestrator).toBeDefined();
   });
 
-  it("stage stubs throw a clear not-implemented error until built out", async () => {
+  it("planner exposes createPlanner factory", () => {
+    expect(typeof pgsage.planner.createPlanner).toBe("function");
+  });
+
+  it("remaining stage stubs throw a clear not-implemented error until built out", async () => {
     await expect(pgsage.orchestrator.query("test question")).rejects.toThrow("Not implemented");
   });
 });
