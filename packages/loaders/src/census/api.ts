@@ -207,7 +207,8 @@ export async function fetchEstimates(
     let inClause: string | null = null;
 
     if (geoLevel === "state") {
-      forClause = "state:*";
+      // Restrict to a single state in smoke mode; otherwise fetch all states
+      forClause = stateFips ? `state:${stateFips}` : "state:*";
     } else {
       // County — must add &in=state:* or restrict to one state
       forClause = "county:*";
