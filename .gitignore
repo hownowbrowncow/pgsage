@@ -33,3 +33,7 @@ pnpm-debug.log*
 
 # Docker volumes (if bind-mounted locally)
 docker/data/
+
+# Database backups (pg_dump output — do not commit)
+backups/*.sql.gz
+backups/*.sql
