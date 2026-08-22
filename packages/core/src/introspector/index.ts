@@ -183,32 +183,20 @@ async function introspectWithClient(
       ? ["BASE TABLE", "VIEW"]
       : ["BASE TABLE"];
 
-    // Run all metadata queries in parallel (safe within a READ ONLY txn)
-    const [
-      tablesRows,
-      columnsRows,
-      pkRows,
-      fkRows,
-      uniqueRows,
-      checkRows,
-      indexRows,
-      enumRows,
-      rowCountRows,
-      tableCommentRows,
-      columnCommentRows,
-    ] = await Promise.all([
-      queryTables(client, schemaFilter, tableTypes),
-      queryColumns(client, schemaFilter),
-      queryPrimaryKeys(client, schemaFilter),
-      queryForeignKeys(client, schemaFilter),
-      queryUniqueConstraints(client, schemaFilter),
-      queryCheckConstraints(client, schemaFilter),
-      queryIndexes(client, schemaFilter),
-      queryEnums(client, schemaFilter),
-      queryRowCounts(client, schemaFilter),
-      queryTableComments(client, schemaFilter),
-      queryColumnComments(client, schemaFilter),
-    ]);
+    // Run metadata queries sequentially on the single client — pg@8 warns
+    // about concurrent queries on one client, and catalog queries are fast
+    // enough that sequential is fine.
+    const tablesRows = await queryTables(client, schemaFilter, tableTypes);
+    const columnsRows = await queryColumns(client, schemaFilter);
+    const pkRows = await queryPrimaryKeys(client, schemaFilter);
+    const fkRows = await queryForeignKeys(client, schemaFilter);
+    const uniqueRows = await queryUniqueConstraints(client, schemaFilter);
+    const checkRows = await queryCheckConstraints(client, schemaFilter);
+    const indexRows = await queryIndexes(client, schemaFilter);
+    const enumRows = await queryEnums(client, schemaFilter);
+    const rowCountRows = await queryRowCounts(client, schemaFilter);
+    const tableCommentRows = await queryTableComments(client, schemaFilter);
+    const columnCommentRows = await queryColumnComments(client, schemaFilter);
 
     await client.query("COMMIT");
 
@@ -468,7 +456,7 @@ async function queryIndexes(client: PoolClient, schemas: string[]): Promise<Inde
            ON a.attrelid = t.oid AND a.attnum = u.attnum
          WHERE u.attnum > 0
          ORDER BY u.ord
-       )                                                  AS column_names
+       )::text[]                                          AS column_names
      FROM pg_index ix
      JOIN pg_class  i  ON i.oid = ix.indexrelid
      JOIN pg_class  t  ON t.oid = ix.indrelid
