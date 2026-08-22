@@ -1,0 +1,42 @@
+{
+  "name": "pgsage-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Schema-aware SQL agent for grounding LLM-generated queries in real database schemas.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.11.0"
+  },
+  "packageManager": "pnpm@11.12.0",
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint",
+    "lint:fix": "turbo run lint -- --fix",
+    "test": "turbo run test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "migrate": "node-pg-migrate",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:logs": "docker compose logs -f postgres"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.2.0",
+    "@types/pg": "8.23.1",
+    "eslint": "10.9.0",
+    "eslint-config-prettier": "10.1.8",
+    "globals": "17.11.0",
+    "node-pg-migrate": "9.0.0",
+    "pg": "8.23.0",
+    "prettier": "3.9.6",
+    "tsx": "4.23.12",
+    "turbo": "2.10.11",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.67.0",
+    "vitest": "4.1.11"
+  }
+}
