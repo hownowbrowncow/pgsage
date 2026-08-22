@@ -37,3 +37,7 @@ docker/data/
 # Database backups (pg_dump output — do not commit)
 backups/*.sql.gz
 backups/*.sql
+
+# Eval results (machine-specific — scoreboard curated manually into docs/)
+packages/eval/results/*.json
+packages/eval/results/*.md
