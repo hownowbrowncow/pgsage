@@ -19,10 +19,12 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@pgsage/core": "workspace:*"
+    "@pgsage/core": "workspace:*",
+    "pg": "8.23.0"
   },
   "devDependencies": {
     "@types/node": "26.2.0",
+    "@types/pg": "8.23.1",
     "typescript": "6.0.3",
     "vitest": "4.1.11"
   }
