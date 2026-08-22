@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: pgsage-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pgsage
+      POSTGRES_PASSWORD: pgsage
+      POSTGRES_DB: pgsage
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgsage-postgres-data:/var/lib/postgresql/data
+      - ./docker/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pgsage -d pgsage"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgsage-postgres-data:
