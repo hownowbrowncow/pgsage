@@ -10,6 +10,7 @@ export * as validator from "./validator/index.js";
 export * as estimator from "./estimator/index.js";
 export * as executor from "./executor/index.js";
 export * as corrector from "./corrector/index.js";
+export * as explainer from "./explainer/index.js";
 export * as orchestrator from "./orchestrator/index.js";
 
 // ---------------------------------------------------------------------------

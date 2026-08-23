@@ -18,7 +18,8 @@ import { validate } from "../validator/index.js";
 import { createEstimator } from "../estimator/index.js";
 import { createExecutor } from "../executor/index.js";
 import { createCorrector } from "../corrector/index.js";
-import type { PlanResult, DisplayHint } from "../planner/index.js";
+import { createExplainer } from "../explainer/index.js";
+import type { DisplayHint } from "../planner/index.js";
 import type { ExecutionResult } from "../executor/index.js";
 
 // ---------------------------------------------------------------------------
@@ -55,6 +56,11 @@ export interface OrchestratorConfig {
   statementTimeout?: number;
   /** Maximum self-correction retries. Default: 3. */
   maxRetries?: number;
+  /**
+   * Mastra model router string for the explainer (answer generation).
+   * Defaults to the same model used for the planner.
+   */
+  explainerModel?: string;
 }
 
 export interface QueryResponse {
@@ -87,40 +93,6 @@ export interface QueryResponse {
 
 export interface Agent {
   query(question: string): Promise<QueryResponse>;
-}
-
-// ---------------------------------------------------------------------------
-// Internal: simple NL answer generator
-// ---------------------------------------------------------------------------
-
-/**
- * Builds a concise natural-language answer from the execution result.
- * This is intentionally simple — a future "Explainer" stage can replace it
- * with a full LLM-generated narrative.
- */
-function buildAnswer(
-  question: string,
-  plan: PlanResult,
-  result: ExecutionResult,
-): string {
-  if (result.rowCount === 0) {
-    return `No results found for: "${question}".`;
-  }
-
-  const assumptionNote =
-    plan.assumptions.length > 0
-      ? ` Assumptions: ${plan.assumptions.join("; ")}.`
-      : "";
-
-  const truncationNote = result.truncated
-    ? ` (Result truncated — showing first ${result.rowCount} rows.)`
-    : "";
-
-  return (
-    `Found ${result.rowCount} result${result.rowCount === 1 ? "" : "s"} for: "${question}".` +
-    assumptionNote +
-    truncationNote
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -161,6 +133,10 @@ export function createAgent(config: OrchestratorConfig): Agent {
   const corrector = createCorrector({
     planner,
     maxRetries: config.maxRetries,
+  });
+
+  const explainer = createExplainer({
+    model: config.explainerModel ?? config.model,
   });
 
   return {
@@ -207,8 +183,20 @@ export function createAgent(config: OrchestratorConfig): Agent {
       // 5. Get the final execution result (re-execute the winning plan)
       const finalResult = await executePipeline(correction.plan.sql);
 
+      // 6. Generate a natural-language answer via the explainer LLM
+      const answer = await explainer.explain({
+        question,
+        sql: correction.plan.sql,
+        assumptions: correction.plan.assumptions,
+        displayHint: correction.plan.displayHint,
+        fields: finalResult.fields,
+        rows: finalResult.rows,
+        rowCount: finalResult.rowCount,
+        truncated: finalResult.truncated,
+      });
+
       return {
-        answer: buildAnswer(question, correction.plan, finalResult),
+        answer,
         sql: correction.plan.sql,
         assumptions: correction.plan.assumptions,
         displayHint: correction.plan.displayHint,

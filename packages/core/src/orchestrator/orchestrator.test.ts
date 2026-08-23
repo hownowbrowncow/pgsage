@@ -87,6 +87,22 @@ async function withMockedPlanner<T>(
   }
 }
 
+/** Minimal explainer mock — patches createExplainer to return a fixed answer. */
+async function withMockedExplainer<T>(
+  answer: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const explainerMod = await import("../explainer/index.js");
+  const spy = vi.spyOn(explainerMod, "createExplainer").mockReturnValue({
+    explain: vi.fn().mockResolvedValue(answer),
+  });
+  try {
+    return await fn();
+  } finally {
+    spy.mockRestore();
+  }
+}
+
 function makeConfig(overrides: Partial<OrchestratorConfig> = {}): OrchestratorConfig {
   return {
     pool: makePool(),
@@ -106,19 +122,21 @@ describe("createAgent()", () => {
 
     await withMockedRetrieve([], async () => {
       await withMockedPlanner("SELECT id, value FROM public.foo LIMIT 10", [], async () => {
-        const agent = createAgent(config);
-        const result = await agent.query("test question");
+        await withMockedExplainer("Test answer.", async () => {
+          const agent = createAgent(config);
+          const result = await agent.query("test question");
 
-        expect(result).toMatchObject({
-          sql: expect.stringContaining("SELECT") as unknown,
-          assumptions: expect.any(Array) as unknown,
-          displayHint: expect.stringMatching(/^(big|statrow|bar|grouped|table)$/) as unknown,
-          rows: expect.any(Array) as unknown,
-          rowCount: expect.any(Number) as unknown,
-          fields: expect.any(Array) as unknown,
-          truncated: expect.any(Boolean) as unknown,
-          attempts: expect.any(Array) as unknown,
-          answer: expect.any(String) as unknown,
+          expect(result).toMatchObject({
+            sql: expect.stringContaining("SELECT") as unknown,
+            assumptions: expect.any(Array) as unknown,
+            displayHint: expect.stringMatching(/^(big|statrow|bar|grouped|table)$/) as unknown,
+            rows: expect.any(Array) as unknown,
+            rowCount: expect.any(Number) as unknown,
+            fields: expect.any(Array) as unknown,
+            truncated: expect.any(Boolean) as unknown,
+            attempts: expect.any(Array) as unknown,
+            answer: expect.any(String) as unknown,
+          });
         });
       });
     });
@@ -128,10 +146,11 @@ describe("createAgent()", () => {
     const config = makeConfig();
 
     await withMockedRetrieve([], async () => {
-      // Planner emits a DROP statement — validator must reject it
       await withMockedPlanner("DROP TABLE public.foo", [], async () => {
-        const agent = createAgent(config);
-        await expect(agent.query("test question")).rejects.toThrow(/validation failed/i);
+        await withMockedExplainer("Test answer.", async () => {
+          const agent = createAgent(config);
+          await expect(agent.query("test question")).rejects.toThrow(/validation failed/i);
+        });
       });
     });
   });
@@ -145,8 +164,10 @@ describe("createAgent()", () => {
 
     await withMockedRetrieve([], async () => {
       await withMockedPlanner("SELECT * FROM public.foo", [], async () => {
-        const agent = createAgent(config);
-        await expect(agent.query("test question")).rejects.toThrow(/cost check failed/i);
+        await withMockedExplainer("Test answer.", async () => {
+          const agent = createAgent(config);
+          await expect(agent.query("test question")).rejects.toThrow(/cost check failed/i);
+        });
       });
     });
   });
@@ -156,27 +177,31 @@ describe("createAgent()", () => {
 
     await withMockedRetrieve([], async () => {
       await withMockedPlanner("SELECT 1 LIMIT 1", ["Assuming county-level only"], async () => {
-        const agent = createAgent(config);
-        const result = await agent.query("test question");
-        expect(result.assumptions).toContain("Assuming county-level only");
+        await withMockedExplainer("Test answer.", async () => {
+          const agent = createAgent(config);
+          const result = await agent.query("test question");
+          expect(result.assumptions).toContain("Assuming county-level only");
+        });
       });
     });
   });
 
-  it("answer contains the question and row count", async () => {
+  it("answer is the string returned by the explainer", async () => {
     const config = makeConfig();
+    const expectedAnswer = "The median income in Providence County is $78,787.";
 
     await withMockedRetrieve([], async () => {
       await withMockedPlanner("SELECT 1 LIMIT 1", [], async () => {
-        const agent = createAgent(config);
-        const result = await agent.query("What is the median income?");
-        expect(result.answer).toContain("What is the median income?");
-        expect(result.answer).toContain("1"); // row count
+        await withMockedExplainer(expectedAnswer, async () => {
+          const agent = createAgent(config);
+          const result = await agent.query("What is the median income?");
+          expect(result.answer).toBe(expectedAnswer);
+        });
       });
     });
   });
 
-  it("answer notes no results when rowCount is 0", async () => {
+  it("answer reflects explainer output for zero-row results", async () => {
     const config = makeConfig({
       readonlyPool: makePool(100, 50, []), // empty rows
     });
@@ -186,9 +211,11 @@ describe("createAgent()", () => {
         "SELECT * FROM public.foo WHERE id = 'nonexistent' LIMIT 10",
         [],
         async () => {
-          const agent = createAgent(config);
-          const result = await agent.query("Find something nonexistent");
-          expect(result.answer).toContain("No results found");
+          await withMockedExplainer("No matching data was found.", async () => {
+            const agent = createAgent(config);
+            const result = await agent.query("Find something nonexistent");
+            expect(result.answer).toBe("No matching data was found.");
+          });
         },
       );
     });
@@ -216,8 +243,10 @@ describe("createAgent()", () => {
 
     await withMockedRetrieve([], async () => {
       await withMockedPlanner("SELECT * FROM public.foo", [], async () => {
-        const agent = createAgent(config);
-        await expect(agent.query("test question")).rejects.toThrow(/could not produce/i);
+        await withMockedExplainer("Test answer.", async () => {
+          const agent = createAgent(config);
+          await expect(agent.query("test question")).rejects.toThrow(/could not produce/i);
+        });
       });
     });
   });
