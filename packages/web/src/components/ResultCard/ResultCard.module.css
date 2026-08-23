@@ -1,0 +1,100 @@
+.card {
+  padding: 36px 0 32px 0;
+  border-bottom: 1px solid var(--color-border);
+  animation: ps-rise 220ms ease-out;
+}
+
+.question {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-muted);
+  margin-bottom: 10px;
+}
+
+.answer {
+  font-size: 16.5px;
+  line-height: 1.6;
+  color: var(--color-fg);
+  margin: 0 0 24px 0;
+  max-width: 640px;
+}
+
+.assumptions {
+  font-size: 13px;
+  color: var(--color-muted);
+  margin-bottom: 16px;
+  line-height: 1.5;
+}
+
+.assumption {
+  margin-bottom: 2px;
+}
+
+.toggles {
+  display: flex;
+  gap: 18px;
+  margin-top: 24px;
+}
+
+.toggleBtn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-accent);
+  cursor: pointer;
+}
+
+.toggleBtn:hover {
+  text-decoration: underline;
+}
+
+.sqlPanel {
+  margin: 14px 0 0 0;
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  padding: 16px 18px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--color-fg);
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+
+.tableContainer {
+  margin-top: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--color-card);
+}
+
+.tableHeader {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.tableRow {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.tableRow:last-child {
+  border-bottom: none;
+}
+
+.headerCell {
+  padding: 10px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+.bodyCell {
+  padding: 9px 14px;
+  font-size: 12.5px;
+  color: var(--color-fg);
+  font-family: 'IBM Plex Mono', monospace;
+}

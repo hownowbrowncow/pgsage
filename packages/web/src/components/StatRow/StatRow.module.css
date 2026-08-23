@@ -1,0 +1,25 @@
+.wrapper {
+  display: flex;
+  gap: 40px;
+  padding: 8px 0 20px 0;
+  flex-wrap: wrap;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.value {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 26px;
+  font-weight: 600;
+  color: var(--color-fg);
+  line-height: 1.2;
+}
+
+.label {
+  font-size: 13px;
+  color: var(--color-muted);
+}
