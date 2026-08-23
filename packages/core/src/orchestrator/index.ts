@@ -18,7 +18,7 @@ import { validate } from "../validator/index.js";
 import { createEstimator } from "../estimator/index.js";
 import { createExecutor } from "../executor/index.js";
 import { createCorrector } from "../corrector/index.js";
-import type { PlanResult } from "../planner/index.js";
+import type { PlanResult, DisplayHint } from "../planner/index.js";
 import type { ExecutionResult } from "../executor/index.js";
 
 // ---------------------------------------------------------------------------
@@ -74,6 +74,15 @@ export interface QueryResponse {
   truncated: boolean;
   /** All prior failed attempts (empty when first plan succeeded). */
   attempts: { sql: string; error: string }[];
+  /**
+   * Suggested UI visualization layout chosen by the planner.
+   * - `"big"` — single scalar answer
+   * - `"statrow"` — 2–4 related metrics side by side
+   * - `"bar"` — ranked list of one metric across many geographies
+   * - `"grouped"` — two-series comparison across geographies
+   * - `"table"` — general tabular fallback
+   */
+  displayHint: DisplayHint;
 }
 
 export interface Agent {
@@ -202,6 +211,7 @@ export function createAgent(config: OrchestratorConfig): Agent {
         answer: buildAnswer(question, correction.plan, finalResult),
         sql: correction.plan.sql,
         assumptions: correction.plan.assumptions,
+        displayHint: correction.plan.displayHint,
         rows: finalResult.rows,
         rowCount: finalResult.rowCount,
         fields: finalResult.fields,

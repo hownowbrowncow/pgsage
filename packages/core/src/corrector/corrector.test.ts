@@ -11,7 +11,7 @@ import type { ExecutionResult } from "../executor/index.js";
 const NO_CONTEXT: RetrievedSchemaChunk[] = [];
 
 function makePlan(sql: string, assumptions: string[] = []): PlanResult {
-  return { sql, assumptions };
+  return { sql, assumptions, displayHint: "table" };
 }
 
 function makeExecResult(rowCount: number): ExecutionResult {

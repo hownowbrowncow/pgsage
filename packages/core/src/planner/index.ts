@@ -26,11 +26,23 @@ import {
 // Public types
 // ---------------------------------------------------------------------------
 
+/** Display hint values — matches the four visualization types in the web UI. */
+export type DisplayHint = "big" | "statrow" | "bar" | "grouped" | "table";
+
 export interface PlanResult {
   /** The generated PostgreSQL SELECT query. Empty string if no query could be produced. */
   sql: string;
   /** Plain-English assumptions made about ambiguous terms or requirements. */
   assumptions: string[];
+  /**
+   * Suggested UI visualization layout for the result.
+   * - `"big"` — single scalar answer (one row, one numeric value)
+   * - `"statrow"` — 2–4 related metrics about the same subject
+   * - `"bar"` — ranked list of one metric across many geographies
+   * - `"grouped"` — two-series comparison across geographies
+   * - `"table"` — default fallback for general tabular data
+   */
+  displayHint: DisplayHint;
 }
 
 export interface PlannerConfig {
@@ -91,6 +103,16 @@ const planResultSchema = z.object({
   assumptions: z
     .array(z.string())
     .describe("Plain-English assumptions about ambiguous terms or interpretations"),
+  displayHint: z
+    .enum(["big", "statrow", "bar", "grouped", "table"])
+    .describe(
+      "Suggested UI visualization layout. " +
+        "Use 'big' for a single scalar answer (one row, one primary numeric value, e.g. a county's median income). " +
+        "Use 'statrow' for 2-4 related metrics about the same subject (e.g. a housing snapshot with home value, rent, and homeownership rate). " +
+        "Use 'bar' for a ranked list of one metric across many geographies (e.g. top 10 counties by income). " +
+        "Use 'grouped' for two-series comparisons across geographies (e.g. rent in 2020 vs 2024 by state). " +
+        "Use 'table' as the default fallback for general tabular data that does not fit the above.",
+    ),
 });
 
 // ---------------------------------------------------------------------------

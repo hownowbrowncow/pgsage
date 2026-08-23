@@ -80,11 +80,20 @@ For every ambiguous term, geographic scope decision, join assumption, or data in
 - "Using the most recent ACS 5-year estimate (2024 vintage)."
 - "Joining estimates to geography on geo_id to resolve county names."
 
+## Display hint
+Choose the best UI visualization layout for the result:
+- "big" — a single scalar answer: one row, one primary numeric value (e.g. a county's median income or total population).
+- "statrow" — 2–4 related metrics about the same subject in one row (e.g. a housing snapshot with home value, rent, and homeownership rate).
+- "bar" — a ranked list of one metric across many geographies (e.g. top 10 counties by income).
+- "grouped" — a two-series comparison across geographies (e.g. rent in 2020 vs 2024 by state).
+- "table" — default fallback for anything that does not fit the above.
+
 ## Output format
 Respond with a JSON object matching this exact shape:
 {
   "sql": "<your SELECT query or empty string>",
-  "assumptions": ["<assumption 1>", "<assumption 2>"]
+  "assumptions": ["<assumption 1>", "<assumption 2>"],
+  "displayHint": "<big | statrow | bar | grouped | table>"
 }
 Do not include any text outside the JSON object.`;
 
@@ -95,7 +104,7 @@ Do not include any text outside the JSON object.`;
 export interface FewShotExample {
   question: string;
   schemaContext: string;
-  result: { sql: string; assumptions: string[] };
+  result: { sql: string; assumptions: string[]; displayHint: "big" | "statrow" | "bar" | "grouped" | "table" };
 }
 
 export const DEFAULT_FEW_SHOT_EXAMPLES: FewShotExample[] = [
@@ -145,6 +154,7 @@ LIMIT 10;`,
         "Using variable_code = 'B19013_001E' (Median household income in the past 12 months) to avoid matching age-group income breakdowns.",
         "Keeping the column named e.estimate (not aliased) as required.",
       ],
+      displayHint: "big",
     },
   },
 
@@ -188,6 +198,7 @@ LIMIT 5;`,
         "Filtering to state-level geographies (level = 'state').",
         "Ordering by percentage descending with NULLS LAST; returning top 5.",
       ],
+      displayHint: "bar",
     },
   },
 
@@ -231,6 +242,7 @@ LIMIT 5;`,
         "B25003_002E = owner-occupied units; B25003_001E = total occupied housing units.",
         "Filtering to state-level geographies; ordering ASC NULLS LAST for lowest rates first.",
       ],
+      displayHint: "bar",
     },
   },
 
@@ -272,6 +284,7 @@ LIMIT 10;`,
         "Using variable_code B08303_013E (Workers with commute 90 or more minutes) directly — the label wording does not contain '90 minutes or more', so ILIKE would miss it.",
         "Filtering to county-level geographies; ordering by estimate DESC NULLS LAST.",
       ],
+      displayHint: "bar",
     },
   },
 
@@ -323,6 +336,7 @@ LIMIT 100;`,
         "Population filter uses B01003_001E (total population); poverty rate threshold is > 15 percentage points.",
         "Filtering to county-level geographies; ordering by poverty rate descending.",
       ],
+      displayHint: "table",
     },
   },
 ];

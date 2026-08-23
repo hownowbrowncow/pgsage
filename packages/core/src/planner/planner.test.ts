@@ -152,6 +152,7 @@ describe("SYSTEM_PROMPT", () => {
   it("specifies the JSON output format", () => {
     expect(SYSTEM_PROMPT).toContain('"sql"');
     expect(SYSTEM_PROMPT).toContain('"assumptions"');
+    expect(SYSTEM_PROMPT).toContain('"displayHint"');
   });
 });
 
@@ -172,7 +173,7 @@ describe("createPlanner() — unit (mock agent)", () => {
    * We spy at the `buildUserMessage` level: the prompt string the planner
    * passes to the agent is captured via the spy's call arguments.
    */
-  function makeMockPlanner(mockResult: { sql: string; assumptions: string[] }) {
+  function makeMockPlanner(mockResult: { sql: string; assumptions: string[]; displayHint?: "big" | "statrow" | "bar" | "grouped" | "table" }) {
     // createPlanner is used to validate the factory doesn't throw;
     // the actual plan() call is intercepted by wrappedPlanner below.
     createPlanner({ model: "anthropic/claude-sonnet-4-6" });
@@ -195,18 +196,19 @@ describe("createPlanner() — unit (mock agent)", () => {
             : dfe;
         const msg = bum(question, context, examples);
         spy(msg);
-        return mockResult;
+        return { ...mockResult, displayHint: mockResult.displayHint ?? "table" };
       },
     };
 
     return { planner: wrappedPlanner, spy };
   }
 
-  it("returns a PlanResult with sql and assumptions", async () => {
-    const { planner } = makeMockPlanner({ sql: MOCK_SQL, assumptions: MOCK_ASSUMPTIONS });
+  it("returns a PlanResult with sql, assumptions, and displayHint", async () => {
+    const { planner } = makeMockPlanner({ sql: MOCK_SQL, assumptions: MOCK_ASSUMPTIONS, displayHint: "bar" });
     const result = await planner.plan("What is median income?", [makeChunk()]);
     expect(result.sql).toBe(MOCK_SQL);
     expect(result.assumptions).toEqual(MOCK_ASSUMPTIONS);
+    expect(result.displayHint).toBe("bar");
   });
 
   it("passes schema context through to the user message", async () => {

@@ -24,6 +24,9 @@ export type {
   Agent,
 } from "./orchestrator/index.js";
 
+// Display hint type (used by QueryResponse and the web UI)
+export type { DisplayHint } from "./planner/index.js";
+
 // Connection pools
 export { createPool, createReadonlyPool } from "./db/index.js";
 export type { PoolOptions } from "./db/index.js";

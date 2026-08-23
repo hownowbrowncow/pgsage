@@ -78,7 +78,7 @@ async function withMockedPlanner<T>(
 ): Promise<T> {
   const plannerMod = await import("../planner/index.js");
   const spy = vi.spyOn(plannerMod, "createPlanner").mockReturnValue({
-    plan: vi.fn().mockResolvedValue({ sql, assumptions }),
+    plan: vi.fn().mockResolvedValue({ sql, assumptions, displayHint: "table" as const }),
   });
   try {
     return await fn();
@@ -112,6 +112,7 @@ describe("createAgent()", () => {
         expect(result).toMatchObject({
           sql: expect.stringContaining("SELECT") as unknown,
           assumptions: expect.any(Array) as unknown,
+          displayHint: expect.stringMatching(/^(big|statrow|bar|grouped|table)$/) as unknown,
           rows: expect.any(Array) as unknown,
           rowCount: expect.any(Number) as unknown,
           fields: expect.any(Array) as unknown,
