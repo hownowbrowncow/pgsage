@@ -28,6 +28,7 @@ function makeResponse(
     fields: [],
     truncated: false,
     attempts: [],
+    displayHint: "table",
     ...overrides,
   };
 }

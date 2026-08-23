@@ -19,6 +19,7 @@ function makeResponse(overrides: Partial<QueryResponse> = {}): QueryResponse {
     fields: [],
     truncated: false,
     attempts: [],
+    displayHint: "table",
     ...overrides,
   };
 }
