@@ -250,4 +250,63 @@ describe("createAgent()", () => {
       });
     });
   });
+
+  it("calls onProgress with steps 0, 1, 2, 4 on a successful first-attempt query", async () => {
+    const config = makeConfig();
+    const steps: { step: number; label: string }[] = [];
+
+    await withMockedRetrieve([], async () => {
+      await withMockedPlanner("SELECT id, value FROM public.foo LIMIT 10", [], async () => {
+        await withMockedExplainer("Test answer.", async () => {
+          const agent = createAgent(config);
+          await agent.query("test question", {
+            onProgress: (step, label) => { steps.push({ step, label }); },
+          });
+        });
+      });
+    });
+
+    // Steps 0, 1, 2 always emitted; step 3 only on retry; step 4 at explainer
+    expect(steps.map((s) => s.step)).toEqual([0, 1, 2, 4]);
+    expect(steps[0]?.label).toMatch(/schema/i);
+    expect(steps[1]?.label).toMatch(/sql/i);
+    expect(steps[2]?.label).toMatch(/validat/i);
+    expect(steps[3]?.label).toMatch(/summar/i);
+  });
+
+  it("emits step 3 (correcting) when a retry occurs", async () => {
+    // Pool: first execute call fails, second succeeds
+    const release = vi.fn();
+    let callCount = 0;
+    const retryClient = {
+      query: vi.fn((sql: string) => {
+        if (sql.startsWith("SET LOCAL")) return Promise.resolve({ rows: [], fields: [] });
+        callCount++;
+        if (callCount === 1) return Promise.reject(new Error("syntax error")); // first attempt fails
+        return Promise.resolve({
+          rows: [{ id: 1 }],
+          fields: [{ name: "id" }],
+        });
+      }),
+      release,
+    };
+    const retryPool = makePool();
+    vi.spyOn(retryPool, "connect").mockResolvedValue(retryClient as never);
+
+    const config = makeConfig({ readonlyPool: retryPool });
+    const steps: number[] = [];
+
+    await withMockedRetrieve([], async () => {
+      await withMockedPlanner("SELECT * FROM public.foo", [], async () => {
+        await withMockedExplainer("Test answer.", async () => {
+          const agent = createAgent(config);
+          await agent.query("test question", {
+            onProgress: (step) => { steps.push(step); },
+          });
+        });
+      });
+    });
+
+    expect(steps).toContain(3); // "Correcting query…" was emitted
+  });
 });

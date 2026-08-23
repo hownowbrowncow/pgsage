@@ -22,6 +22,7 @@ export { createAgent } from "./orchestrator/index.js";
 export type {
   OrchestratorConfig,
   QueryResponse,
+  QueryOptions,
   Agent,
 } from "./orchestrator/index.js";
 

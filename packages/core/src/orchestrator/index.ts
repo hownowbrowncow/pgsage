@@ -91,8 +91,23 @@ export interface QueryResponse {
   displayHint: DisplayHint;
 }
 
+/** Options for a single query() call. */
+export interface QueryOptions {
+  /**
+   * Optional progress callback, fired before each pipeline stage.
+   * The step number and label are provided for display purposes.
+   * Steps in order:
+   *   0 — Searching schema
+   *   1 — Generating SQL
+   *   2 — Validating & executing
+   *   3 — Correcting query  (only emitted when a retry occurs)
+   *   4 — Summarizing results
+   */
+  onProgress?: (step: number, label: string) => void;
+}
+
 export interface Agent {
-  query(question: string): Promise<QueryResponse>;
+  query(question: string, options?: QueryOptions): Promise<QueryResponse>;
 }
 
 // ---------------------------------------------------------------------------
@@ -140,37 +155,54 @@ export function createAgent(config: OrchestratorConfig): Agent {
   });
 
   return {
-    async query(question: string): Promise<QueryResponse> {
-      // 1. Retrieve relevant schema chunks via pgvector similarity search
+    async query(question: string, options: QueryOptions = {}): Promise<QueryResponse> {
+      const progress = options.onProgress ?? (() => undefined);
+
+      // Step 0: Retrieve relevant schema chunks via pgvector similarity search
+      progress(0, "Searching schema\u2026");
       const context = await retrieve(config.pool, question, config.embedder, { topK });
 
-      // 2. Generate the initial SQL plan
+      // Step 1: Generate the initial SQL plan
+      progress(1, "Generating SQL\u2026");
       const initialPlan = await planner.plan(question, context);
 
-      // 3. Build the execute pipeline: validate → estimate → execute
+      // Step 2: Emit before the first execute attempt
+      progress(2, "Validating & executing\u2026");
+
+      // Build the execute pipeline: validate → estimate → execute
+      // (Used by both the corrector and the final execution)
       const executePipeline = async (sql: string): Promise<ExecutionResult> => {
-        // 3a. AST safety validation
+        // 2a. AST safety validation
         const validation = validate(sql);
         if (!validation.valid) {
           throw new Error(`Validation failed: ${validation.reason ?? "unknown reason"}`);
         }
 
-        // 3b. Cost estimation (reject if too expensive)
+        // 2b. Cost estimation (reject if too expensive)
         const estimate = await estimator.estimate(sql);
         if (estimate.exceedsThreshold) {
           throw new Error(`Cost check failed: ${estimate.thresholdReason ?? "exceeds threshold"}`);
         }
 
-        // 3c. Execute on the read-only pool
+        // 2c. Execute on the read-only pool
         return executor.execute(sql);
       };
 
-      // 4. Run through the corrector (handles retries on error / zero-row bug)
+      // Step 3 (conditional): Run through the corrector
+      // The corrector emits step 3 ("Correcting query…") only when it retries.
+      let correctorAttempt = 0;
       const correction = await corrector.correct(
         question,
         context,
         initialPlan,
-        executePipeline,
+        async (sql: string) => {
+          // Emit "Correcting" on second+ attempts (first attempt is covered by step 2 above)
+          if (correctorAttempt > 0) {
+            progress(3, "Correcting query\u2026");
+          }
+          correctorAttempt++;
+          return executePipeline(sql);
+        },
       );
 
       if (correction.exhausted) {
@@ -180,10 +212,11 @@ export function createAgent(config: OrchestratorConfig): Agent {
         );
       }
 
-      // 5. Get the final execution result (re-execute the winning plan)
+      // Final execution: re-run the winning plan to get the result rows
       const finalResult = await executePipeline(correction.plan.sql);
 
-      // 6. Generate a natural-language answer via the explainer LLM
+      // Step 4: Generate a natural-language answer via the explainer LLM
+      progress(4, "Summarizing results\u2026");
       const answer = await explainer.explain({
         question,
         sql: correction.plan.sql,
