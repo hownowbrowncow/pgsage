@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  html, body { margin:0; padding:0; background:#F7F8FA; }
+  a { color:#2E5EAA; } a:hover { color:#234a88; }
+  @keyframes ps-pulse { 0%,100% { opacity:1; } 50% { opacity:0.35; } }
+  @keyframes ps-rise { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+  @media (prefers-reduced-motion: reduce) { * { transition-duration:0.01ms !important; animation:none !important; } }
+</style>
+</helmet>
+<div data-screen-label="pgsage" style="min-height:100vh; background:#F7F8FA; color:#14161B; font-family:Inter, system-ui, sans-serif;">
+  <div style="max-width:780px; margin:0 auto; padding:0 20px;">
+    <div style="height: {{ spacerH }}; transition: height 480ms cubic-bezier(0.22, 1, 0.36, 1);"></div>
+    <div style="position:sticky; top:0; z-index:10; background:rgba(247,248,250,0.92); backdrop-filter:blur(8px); padding:16px 0 14px 0;">
+      <div style="display:flex; align-items:center; gap:10px; background:#FFFFFF; border:1px solid #E3E6EB; border-radius:12px; padding:8px 8px 8px 18px; box-shadow:0 1px 3px rgba(20,22,27,0.06);" style-focus="border-color:#2E5EAA;">
+        <input value="{{ inputVal }}" onChange="{{ onInput }}" onKeyDown="{{ onKey }}" placeholder="Which counties have the highest median household income?" aria-label="Ask a question about Census data" style="flex:1; border:none; outline:none; background:transparent; font-family:Inter, system-ui, sans-serif; font-size:16px; color:#14161B; padding:8px 0; min-width:0;" />
+        <button onClick="{{ onSubmit }}" disabled="{{ loading }}" style="border:none; background:#2E5EAA; color:#FFFFFF; font-family:Inter, system-ui, sans-serif; font-size:14px; font-weight:500; padding:10px 18px; border-radius:8px; cursor:pointer; opacity: {{ btnOpacity }};" style-hover="background:#264F91;" style-focus="outline:2px solid #2E5EAA; outline-offset:2px;">Run</button>
+      </div>
+    </div>
+
+    <sc-if value="{{ loading }}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex; flex-direction:column; align-items:center; gap:14px; padding:64px 0 48px 0;">
+        <div style="display:flex; gap:8px;">
+          <sc-for list="{{ loadSteps }}" as="s" hint-placeholder-count="0">
+            <div style="{{ s.dotStyle }}"></div>
+          </sc-for>
+        </div>
+        <div style="font-size:13.5px; color:#5B616E;">{{ loadingLabel }}</div>
+      </div>
+    </sc-if>
+
+    <div style="padding-bottom:80px;">
+      <sc-for list="{{ results }}" as="r" hint-placeholder-count="0">
+        <div style="padding:36px 0 32px 0; border-bottom:1px solid #E3E6EB; animation: ps-rise 220ms ease-out;">
+          <div style="font-size:13px; font-weight:500; color:#5B616E; margin-bottom:10px;">{{ r.question }}</div>
+          <p style="font-size:16.5px; line-height:1.6; color:#14161B; margin:0 0 24px 0; text-wrap:pretty; max-width:640px;">{{ r.prose }}</p>
+
+          <sc-if value="{{ r.isBig }}" hint-placeholder-val="{{ false }}">
+            <div style="padding:8px 0 4px 0;">
+              <div style="font-family:'IBM Plex Mono', monospace; font-size:44px; font-weight:600; color:#14161B; letter-spacing:-0.01em;">{{ r.bigValue }}<span style="font-size:15px; font-weight:400; color:#5B616E; margin-left:12px;">{{ r.bigMoe }}</span></div>
+              <div style="font-size:13px; color:#5B616E; margin-top:6px;">{{ r.bigLabel }}</div>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ r.isStatRow }}" hint-placeholder-val="{{ false }}">
+            <div style="display:flex; flex-wrap:wrap; gap:40px; padding:8px 0 4px 0;">
+              <sc-for list="{{ r.stats }}" as="st" hint-placeholder-count="0">
+                <div>
+                  <div style="font-family:'IBM Plex Mono', monospace; font-size:26px; font-weight:600; color:#14161B;">{{ st.value }}</div>
+                  <div style="font-size:13px; color:#5B616E; margin-top:4px;">{{ st.label }}</div>
+                </div>
+              </sc-for>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ r.isBar }}" hint-placeholder-val="{{ false }}">
+            <div style="display:flex; flex-direction:column; gap:9px; padding:4px 0;">
+              <sc-for list="{{ r.bars }}" as="b" hint-placeholder-count="0">
+                <div style="display:grid; grid-template-columns:170px 1fr; gap:12px; align-items:center;">
+                  <div style="font-size:12.5px; color:#5B616E; text-align:right; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ b.label }}</div>
+                  <div style="display:flex; align-items:center; gap:10px;">
+                    <div style="height:18px; background:#2E5EAA; border-radius:3px; min-width:2px; width: {{ b.pct }};"></div>
+                    <span style="font-family:'IBM Plex Mono', monospace; font-size:12px; color:#5B616E; white-space:nowrap;">{{ b.display }}</span>
+                  </div>
+                </div>
+              </sc-for>
+              <sc-if value="{{ r.moreNote }}" hint-placeholder-val="{{ false }}">
+                <div style="font-size:12.5px; color:#5B616E; margin-top:4px; padding-left:182px;">{{ r.moreNote }}</div>
+              </sc-if>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{ r.isGrouped }}" hint-placeholder-val="{{ false }}">
+            <div style="display:flex; flex-direction:column; gap:14px; padding:4px 0;">
+              <div style="display:flex; gap:20px; padding-left:182px;">
+                <div style="display:flex; align-items:center; gap:7px; font-size:12.5px; color:#5B616E;"><span style="width:11px; height:11px; border-radius:3px; background:#2E5EAA; display:inline-block;"></span>{{ r.series1 }}</div>
+                <div style="display:flex; align-items:center; gap:7px; font-size:12.5px; color:#5B616E;"><span style="width:11px; height:11px; border-radius:3px; background:#C97A3D; display:inline-block;"></span>{{ r.series2 }}</div>
+              </div>
+              <sc-for list="{{ r.groups }}" as="g" hint-placeholder-count="0">
+                <div style="display:grid; grid-template-columns:170px 1fr; gap:12px; align-items:center;">
+                  <div style="font-size:12.5px; color:#5B616E; text-align:right;">{{ g.label }}</div>
+                  <div style="display:flex; flex-direction:column; gap:3px;">
+                    <div style="display:flex; align-items:center; gap:10px;">
+                      <div style="height:13px; background:#2E5EAA; border-radius:3px; min-width:2px; width: {{ g.pct1 }};"></div>
+                      <span style="font-family:'IBM Plex Mono', monospace; font-size:11.5px; color:#5B616E; white-space:nowrap;">{{ g.display1 }}</span>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:10px;">
+                      <div style="height:13px; background:#C97A3D; border-radius:3px; min-width:2px; width: {{ g.pct2 }};"></div>
+                      <span style="font-family:'IBM Plex Mono', monospace; font-size:11.5px; color:#5B616E; white-space:nowrap;">{{ g.display2 }}</span>
+                    </div>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+          </sc-if>
+
+          <div style="display:flex; gap:18px; margin-top:24px;">
+            <button onClick="{{ r.toggleSql }}" style="border:none; background:transparent; padding:0; font-family:Inter, system-ui, sans-serif; font-size:13px; font-weight:500; color:#2E5EAA; cursor:pointer;" style-hover="color:#234a88;" style-focus="outline:2px solid #2E5EAA; outline-offset:2px; border-radius:2px;">{{ r.sqlLabel }}</button>
+            <button onClick="{{ r.toggleTable }}" style="border:none; background:transparent; padding:0; font-family:Inter, system-ui, sans-serif; font-size:13px; font-weight:500; color:#2E5EAA; cursor:pointer;" style-hover="color:#234a88;" style-focus="outline:2px solid #2E5EAA; outline-offset:2px; border-radius:2px;">{{ r.tableLabel }}</button>
+          </div>
+
+          <sc-if value="{{ r.sqlOpen }}" hint-placeholder-val="{{ false }}">
+            <pre style="margin:14px 0 0 0; background:#FFFFFF; border:1px solid #E3E6EB; border-radius:12px; padding:16px 18px; font-family:'IBM Plex Mono', monospace; font-size:13px; line-height:1.55; color:#14161B; overflow-x:auto; white-space:pre-wrap;">{{ r.sql }}</pre>
+          </sc-if>
+
+          <sc-if value="{{ r.tableOpen }}" hint-placeholder-val="{{ false }}">
+            <div style="margin-top:14px; border:1px solid #E3E6EB; border-radius:12px; overflow:hidden; background:#FFFFFF;">
+              <div style="display:grid; grid-template-columns: {{ r.tableGrid }}; border-bottom:1px solid #E3E6EB;">
+                <sc-for list="{{ r.tableCols }}" as="c" hint-placeholder-count="0">
+                  <div style="padding:10px 14px; font-size:12px; font-weight:600; color:#5B616E;">{{ c }}</div>
+                </sc-for>
+              </div>
+              <sc-for list="{{ r.tableRows }}" as="row" hint-placeholder-count="0">
+                <div style="display:grid; grid-template-columns: {{ r.tableGrid }}; border-bottom:1px solid #E3E6EB;">
+                  <sc-for list="{{ row.cells }}" as="cell" hint-placeholder-count="0">
+                    <div style="padding:9px 14px; font-size:12.5px; color:#14161B; font-family:'IBM Plex Mono', monospace;">{{ cell }}</div>
+                  </sc-for>
+                </div>
+              </sc-for>
+            </div>
+          </sc-if>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;responseDelay&quot;:{&quot;editor&quot;:&quot;range&quot;,&quot;default&quot;:2,&quot;min&quot;:0.5,&quot;max&quot;:5,&quot;step&quot;:0.5,&quot;unit&quot;:&quot;s&quot;,&quot;tsType&quot;:&quot;number&quot;,&quot;section&quot;:&quot;Mock agent&quot;}}">
+class Component extends DCLogic {
+  state = { docked: false, loading: false, results: [], step: 0, inputVal: '', mockIdx: 0 };
+
+  fmt(n) { return n.toLocaleString('en-US'); }
+  usd(n) { return '$' + n.toLocaleString('en-US'); }
+
+  mocks() {
+    const counties = [
+      ['Loudoun County, VA', 178707], ['Santa Clara County, CA', 159674], ['San Mateo County, CA', 156000],
+      ['Falls Church city, VA', 155071], ['Fairfax County, VA', 145847], ['Marin County, CA', 142019],
+      ['Howard County, MD', 140971], ['Arlington County, VA', 137387], ['Douglas County, CO', 134671], ['Nassau County, NY', 133925]
+    ];
+    const rents = [
+      ['Massachusetts', 1360, 1750], ['Connecticut', 1180, 1450], ['New Hampshire', 1145, 1420],
+      ['Rhode Island', 1004, 1215], ['Vermont', 1000, 1230], ['Maine', 858, 1090]
+    ];
+    return [
+      {
+        question: 'Which counties have the highest median household income?',
+        prose: 'Loudoun County, Virginia has the highest median household income of any U.S. county at $178,707. Seven of the top ten are suburbs of Washington, D.C. or the San Francisco Bay Area.',
+        type: 'bar',
+        bars: counties.map(c => ({ label: c[0], value: c[1] })),
+        display: this.usd.bind(this),
+        moreNote: '+3,134 more counties',
+        sql: "SELECT county_name, state_abbr,\n       median_household_income\nFROM acs_county_5yr\nWHERE year = 2024\nORDER BY median_household_income DESC\nLIMIT 10;",
+        tableCols: ['County', 'Median household income'],
+        tableRows: counties.map(c => [c[0], this.usd(c[1])])
+      },
+      {
+        question: 'What is the median household income in Providence County, RI?',
+        prose: "Providence County's median household income is $68,400. That's slightly below the Rhode Island state median of $74,489.",
+        type: 'big',
+        bigValue: '$68,400', bigMoe: '± $1,240', bigLabel: 'Median household income — Providence County, RI (ACS 5-year, 2024)',
+        sql: "SELECT median_household_income,\n       median_household_income_moe\nFROM acs_county_5yr\nWHERE county_name = 'Providence County'\n  AND state_abbr = 'RI'\n  AND year = 2024;",
+        tableCols: ['Estimate', 'Margin of error'],
+        tableRows: [['$68,400', '± $1,240']]
+      },
+      {
+        question: 'Give me a housing snapshot for Rhode Island',
+        prose: 'Rhode Island’s median home value is $343,100, with a homeownership rate of 62.0% and a median gross rent of $1,215.',
+        type: 'statrow',
+        stats: [
+          { value: '$343,100', label: 'Median home value' },
+          { value: '62.0%', label: 'Homeownership rate' },
+          { value: '$1,215', label: 'Median gross rent' }
+        ],
+        sql: "SELECT median_home_value,\n       homeownership_rate,\n       median_gross_rent\nFROM acs_state_5yr\nWHERE state_abbr = 'RI' AND year = 2024;",
+        tableCols: ['Median home value', 'Homeownership rate', 'Median gross rent'],
+        tableRows: [['$343,100', '62.0%', '$1,215']]
+      },
+      {
+        question: 'Compare median gross rent in 2020 vs 2024 across New England states',
+        prose: 'Median gross rent rose in every New England state between 2020 and 2024. Massachusetts had both the highest rent ($1,750) and the largest increase (+$390).',
+        type: 'grouped',
+        series1: '2020', series2: '2024',
+        groups: rents.map(r => ({ label: r[0], v1: r[1], v2: r[2] })),
+        sql: "SELECT state_name,\n       MAX(CASE WHEN year = 2020 THEN median_gross_rent END) AS rent_2020,\n       MAX(CASE WHEN year = 2024 THEN median_gross_rent END) AS rent_2024\nFROM acs_state_5yr\nWHERE state_name IN ('Connecticut','Maine','Massachusetts',\n                     'New Hampshire','Rhode Island','Vermont')\nGROUP BY state_name\nORDER BY rent_2024 DESC;",
+        tableCols: ['State', 'Rent 2020', 'Rent 2024'],
+        tableRows: rents.map(r => [r[0], this.usd(r[1]), this.usd(r[2])])
+      }
+    ];
+  }
+
+  submit = () => {
+    if (this.state.loading) return;
+    const q = this.state.inputVal.trim();
+    const mocks = this.mocks();
+    let mock = mocks.find(m => q && m.question.toLowerCase() === q.toLowerCase());
+    let idx = this.state.mockIdx;
+    if (!mock) { mock = mocks[idx % mocks.length]; idx++; }
+    const delay = Math.max(300, ((this.props.responseDelay ?? 2) * 1000) * (0.85 + Math.random() * 0.3));
+    this.setState({ docked: true, loading: true, step: 0, inputVal: '', mockIdx: idx });
+    clearTimeout(this._t1); clearTimeout(this._t2); clearTimeout(this._t3);
+    this._t1 = setTimeout(() => this.setState({ step: 1 }), delay * 0.4);
+    this._t2 = setTimeout(() => this.setState({ step: 2 }), delay * 0.75);
+    this._t3 = setTimeout(() => {
+      const id = Date.now();
+      const result = Object.assign({ id, sqlOpen: false, tableOpen: false, userQuestion: q || mock.question }, mock);
+      this.setState(s => ({ loading: false, results: [result].concat(s.results) }));
+    }, delay);
+  };
+
+  componentWillUnmount() { clearTimeout(this._t1); clearTimeout(this._t2); clearTimeout(this._t3); }
+
+  flip(id, key) {
+    this.setState(s => ({ results: s.results.map(r => r.id === id ? Object.assign({}, r, { [key]: !r[key] }) : r) }));
+  }
+
+  buildViz(r) {
+    const out = Object.assign({}, r);
+    out.question = r.userQuestion;
+    out.isBig = r.type === 'big';
+    out.isStatRow = r.type === 'statrow';
+    out.isBar = r.type === 'bar';
+    out.isGrouped = r.type === 'grouped';
+    if (out.isBar) {
+      const max = Math.max.apply(null, r.bars.map(b => b.value));
+      out.bars = r.bars.map(b => ({ label: b.label, pct: (b.value / max * 100).toFixed(1) + '%', display: this.usd(b.value) }));
+    }
+    if (out.isGrouped) {
+      const max = Math.max.apply(null, r.groups.map(g => Math.max(g.v1, g.v2)));
+      out.groups = r.groups.map(g => ({
+        label: g.label,
+        pct1: (g.v1 / max * 100).toFixed(1) + '%', display1: this.usd(g.v1),
+        pct2: (g.v2 / max * 100).toFixed(1) + '%', display2: this.usd(g.v2)
+      }));
+    }
+    out.tableGrid = 'repeat(' + r.tableCols.length + ', 1fr)';
+    out.tableRows = r.tableRows.map(cells => ({ cells }));
+    out.sqlLabel = r.sqlOpen ? 'Hide query' : 'Show query';
+    out.tableLabel = r.tableOpen ? 'Hide data table' : 'Show data table';
+    out.toggleSql = () => this.flip(r.id, 'sqlOpen');
+    out.toggleTable = () => this.flip(r.id, 'tableOpen');
+    return out;
+  }
+
+  renderVals() {
+    const { docked, loading, results, step, inputVal } = this.state;
+    const stepLabels = ['Planning query…', 'Querying Census data…', 'Checking results…'];
+    const dot = (i) => {
+      const base = 'width:8px; height:8px; border-radius:50%;';
+      if (i < step) return base + ' background:#2E5EAA;';
+      if (i === step) return base + ' background:#2E5EAA; animation: ps-pulse 1.6s ease-in-out infinite;';
+      return base + ' background:#E3E6EB;';
+    };
+    return {
+      spacerH: docked ? '0px' : 'calc(50vh - 120px)',
+      inputVal,
+      loading,
+      btnOpacity: loading ? '0.5' : '1',
+      onInput: (e) => this.setState({ inputVal: e.target.value }),
+      onKey: (e) => { if (e.key === 'Enter') this.submit(); },
+      onSubmit: this.submit,
+      loadSteps: [0, 1, 2].map(i => ({ dotStyle: dot(i) })),
+      loadingLabel: stepLabels[Math.min(step, 2)],
+      results: results.map(r => this.buildViz(r))
+    };
+  }
+}
+</script>
+</body>
+</html>
