@@ -2,24 +2,33 @@
 
 import styles from "./LoadingIndicator.module.css";
 
-const STEP_LABELS = [
-  "Planning query\u2026",
-  "Querying Census data\u2026",
-  "Checking results\u2026",
-] as const;
+/** Total number of pipeline steps (0–4). Step 3 may be skipped. */
+const TOTAL_STEPS = 5;
 
 export interface LoadingIndicatorProps {
-  step: 0 | 1 | 2;
+  step: number;
+  stepLabel: string;
+  elapsedMs: number;
   visible: boolean;
 }
 
-export function LoadingIndicator({ step, visible }: LoadingIndicatorProps) {
+function formatElapsed(ms: number): string {
+  if (ms < 1000) return `${String(ms)}ms`;
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
+export function LoadingIndicator({
+  step,
+  stepLabel,
+  elapsedMs,
+  visible,
+}: LoadingIndicatorProps) {
   if (!visible) return null;
 
   return (
     <div className={styles.wrapper}>
       <div className={styles.dots}>
-        {([0, 1, 2] as const).map((i) => {
+        {Array.from({ length: TOTAL_STEPS }, (_, i) => {
           let dotClass: string | undefined;
           if (i < step) dotClass = styles.dotPast;
           else if (i === step) dotClass = styles.dotActive;
@@ -27,7 +36,10 @@ export function LoadingIndicator({ step, visible }: LoadingIndicatorProps) {
           return <div key={i} className={dotClass ?? ""} />;
         })}
       </div>
-      <div className={styles.label}>{STEP_LABELS[step]}</div>
+      <div className={styles.meta}>
+        <span className={styles.label}>{stepLabel}</span>
+        <span className={styles.elapsed}>{formatElapsed(elapsedMs)}</span>
+      </div>
     </div>
   );
 }

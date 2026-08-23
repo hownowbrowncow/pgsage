@@ -15,6 +15,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
+  transition: background 200ms ease;
 }
 
 .dotPast {
@@ -33,7 +34,20 @@
   background: var(--color-border);
 }
 
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .label {
   font-size: 13.5px;
   color: var(--color-muted);
+}
+
+.elapsed {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  color: var(--color-border);
+  min-width: 32px;
 }

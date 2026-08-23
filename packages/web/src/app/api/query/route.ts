@@ -3,9 +3,16 @@
  *
  * Accepts a natural-language question and streams the response as
  * Server-Sent Events:
- *   event: status  — { step: 0|1|2, label: string }
+ *   event: status  — { step: number, label: string }
  *   event: result  — QueryResponse JSON
  *   event: error   — { message: string }
+ *
+ * Progress steps (emitted by the SDK orchestrator via onProgress):
+ *   0 — Searching schema…
+ *   1 — Generating SQL…
+ *   2 — Validating & executing…
+ *   3 — Correcting query…  (only on retry)
+ *   4 — Summarizing results…
  *
  * Stream closes after result or error.
  */
@@ -21,11 +28,8 @@ interface QueryRequestBody {
   rowLimit?: unknown;
 }
 
-const STEP_LABELS = [
-  "Planning query\u2026",
-  "Querying Census data\u2026",
-  "Checking results\u2026",
-] as const;
+/** Server-side timeout — 90s to give the SDK plenty of room. */
+const SERVER_TIMEOUT_MS = 90_000;
 
 export async function POST(request: Request): Promise<Response> {
   // -------------------------------------------------------------------------
@@ -75,22 +79,23 @@ export async function POST(request: Request): Promise<Response> {
         controller.enqueue(encoder.encode(sseEvent(event, data)));
       };
 
+      // Server-side timeout: if the SDK takes too long, abort and close
+      const timeoutId = setTimeout(() => {
+        enqueue("error", { message: "Request timed out — try a simpler question." });
+        controller.close();
+      }, SERVER_TIMEOUT_MS);
+
       try {
-        // Step 0: Planning
-        enqueue("status", { step: 0, label: STEP_LABELS[0] });
+        const result = await agent.query(question, {
+          onProgress: (step, label) => {
+            enqueue("status", { step, label });
+          },
+        });
 
-        // Step 1: Querying (emitted right before the SDK call)
-        enqueue("status", { step: 1, label: STEP_LABELS[1] });
-
-        // Execute the query (this takes 3-8s typically)
-        const result = await agent.query(question);
-
-        // Step 2: Checking (emitted after SDK resolves, before flushing result)
-        enqueue("status", { step: 2, label: STEP_LABELS[2] });
-
-        // Send the result
+        clearTimeout(timeoutId);
         enqueue("result", result);
       } catch (err) {
+        clearTimeout(timeoutId);
         const message =
           err instanceof Error ? err.message : "An unexpected error occurred";
         enqueue("error", { message });
@@ -101,8 +106,8 @@ export async function POST(request: Request): Promise<Response> {
   });
 
   // The model/topK/rowLimit overrides are not yet wired through (the singleton
-  // agent uses defaults). This is intentional for Phase 4 — per-request config
-  // overrides will be added when the orchestrator supports them.
+  // agent uses defaults). This is intentional — per-request config overrides
+  // will be added when the orchestrator supports them.
   void model;
   void topK;
   void rowLimit;

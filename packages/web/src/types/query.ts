@@ -35,14 +35,21 @@ export interface QueryResult extends QueryResponse {
 /** Top-level state managed by the useQuery hook. */
 export interface QueryState {
   loading: boolean;
-  step: 0 | 1 | 2;
+  /** Current pipeline step number (0–4, matches SDK onProgress steps). */
+  step: number;
+  /** Human-readable label for the current step, from the SSE status event. */
+  stepLabel: string;
+  /** Milliseconds elapsed since the query was submitted (updated ~10x/s). */
+  elapsedMs: number;
   results: QueryResult[];
   error: string | null;
+  /** The last successfully submitted question (for "try again"). */
+  lastQuestion: string;
 }
 
 /** SSE status event payload. */
 export interface StatusEvent {
-  step: 0 | 1 | 2;
+  step: number;
   label: string;
 }
 
