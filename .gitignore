@@ -37,8 +37,10 @@ pnpm-debug.log*
 docker/data/
 
 # Database backups (pg_dump output — do not commit)
-backups/*.sql.gz
-backups/*.sql
+backups/
+
+# npm pack output
+*.tgz
 
 # Eval results (machine-specific — scoreboard curated manually into docs/)
 packages/eval/results/*.json

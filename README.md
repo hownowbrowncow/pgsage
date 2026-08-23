@@ -104,7 +104,7 @@ cp .env.example .env
 ```sh
 # .env
 DATABASE_URL=postgres://pgsage:pgsage@localhost:5433/pgsage
-DATABASE_READONLY_URL=postgres://pgsage_readonly:pgsage@localhost:5433/pgsage
+DATABASE_READONLY_URL=postgres://pgsage_readonly:pgsage_readonly@localhost:5433/pgsage
 ANTHROPIC_API_KEY=sk-ant-...
 VOYAGE_API_KEY=pa-...
 CENSUS_API_KEY=...        # only needed for loading Census data
