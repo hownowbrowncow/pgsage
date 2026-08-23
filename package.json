@@ -17,6 +17,7 @@
     "lint:fix": "turbo run lint -- --fix",
     "test": "turbo run test",
     "eval": "turbo run eval",
+    "query": "node --env-file=.env packages/cli/dist/index.js query",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "migrate": "node-pg-migrate",
