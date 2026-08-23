@@ -18,6 +18,8 @@
     "test": "turbo run test",
     "eval": "turbo run eval",
     "query": "node --env-file=.env packages/cli/dist/index.js query",
+    "dev:web": "turbo run dev --filter=@pgsage/web",
+    "build:web": "turbo run build --filter=@pgsage/web",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "migrate": "node-pg-migrate",

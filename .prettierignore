@@ -1,4 +1,7 @@
 dist
+build
+.next
+out
 coverage
 .turbo
 node_modules
