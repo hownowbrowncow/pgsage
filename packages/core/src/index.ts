@@ -1,3 +1,6 @@
+// ---------------------------------------------------------------------------
+// Namespace exports — power users who need individual stages
+// ---------------------------------------------------------------------------
 export * as db from "./db/index.js";
 export * as embeddings from "./embeddings/index.js";
 export * as introspector from "./introspector/index.js";
@@ -9,4 +12,26 @@ export * as executor from "./executor/index.js";
 export * as corrector from "./corrector/index.js";
 export * as orchestrator from "./orchestrator/index.js";
 
-export { query as queryAgent } from "./orchestrator/index.js";
+// ---------------------------------------------------------------------------
+// Primary public API — direct top-level exports for SDK consumers
+// ---------------------------------------------------------------------------
+
+// Agent factory — the main entrypoint
+export { createAgent } from "./orchestrator/index.js";
+export type {
+  OrchestratorConfig,
+  QueryResponse,
+  Agent,
+} from "./orchestrator/index.js";
+
+// Connection pools
+export { createPool, createReadonlyPool } from "./db/index.js";
+export type { PoolOptions } from "./db/index.js";
+
+// Embedding provider
+export { VoyageEmbeddingProvider } from "./embeddings/index.js";
+export type {
+  EmbeddingProvider,
+  VoyageConfig,
+  VoyageModel,
+} from "./embeddings/index.js";

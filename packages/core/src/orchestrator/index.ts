@@ -212,17 +212,4 @@ export function createAgent(config: OrchestratorConfig): Agent {
   };
 }
 
-/**
- * Convenience function export for the simple single-pool case.
- * Intentionally thin — callers who need full control should use createAgent().
- *
- * Satisfies the index.ts `queryAgent` re-export.
- */
-export function query(_question: string): Promise<QueryResponse> {
-  return Promise.reject(
-    new Error(
-      "Use createAgent(config).query(question) instead of the bare query() function. " +
-        "The bare function requires pool, embedder, and model configuration.",
-    ),
-  );
-}
+

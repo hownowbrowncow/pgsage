@@ -17,7 +17,16 @@ describe("@pgsage/core", () => {
     expect(typeof pgsage.planner.createPlanner).toBe("function");
   });
 
-  it("orchestrator.query() directs callers to use createAgent()", async () => {
-    await expect(pgsage.orchestrator.query("test question")).rejects.toThrow("createAgent");
+  it("exposes createAgent directly at the top level", () => {
+    expect(typeof pgsage.createAgent).toBe("function");
+  });
+
+  it("exposes createPool and createReadonlyPool directly at the top level", () => {
+    expect(typeof pgsage.createPool).toBe("function");
+    expect(typeof pgsage.createReadonlyPool).toBe("function");
+  });
+
+  it("exposes VoyageEmbeddingProvider directly at the top level", () => {
+    expect(typeof pgsage.VoyageEmbeddingProvider).toBe("function");
   });
 });
