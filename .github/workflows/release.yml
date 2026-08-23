@@ -1,8 +1,10 @@
 name: Release
 
 on:
-  push:
+  workflow_run:
+    workflows: ["Validate"]
     branches: [main]
+    types: [completed]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -12,6 +14,10 @@ jobs:
   release:
     name: Release
     runs-on: ubuntu-latest
+    # Only run when Validate succeeded on a push to main (not on PR runs).
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push'
     permissions:
       contents: write       # push version commits, create tags + GitHub releases
       pull-requests: write   # open/update the "Version Packages" PR

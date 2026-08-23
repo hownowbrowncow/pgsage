@@ -1,4 +1,4 @@
-name: CI
+name: Validate
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  ci:
+  validate:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
