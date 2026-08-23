@@ -17,6 +17,9 @@
     "build": "turbo run build",
     "dev": "turbo run dev",
     "typecheck": "turbo run typecheck",
+    "changeset": "changeset",
+    "version-packages": "changeset version && pnpm install --no-frozen-lockfile",
+    "release": "pnpm build && changeset publish",
     "lint": "turbo run lint",
     "lint:fix": "turbo run lint -- --fix",
     "test": "turbo run test",
@@ -34,6 +37,7 @@
     "db:restore": "node -e \"const f=require('fs').readdirSync('backups').filter(x=>x.endsWith('.sql.gz')).sort().at(-1);if(!f)throw new Error('No backup found in backups/');console.log('Restoring from',f);require('child_process').execSync('gunzip -c backups/'+f+' | docker exec -i pgsage-postgres psql -U pgsage pgsage',{stdio:'inherit'});\""
   },
   "devDependencies": {
+    "@changesets/cli": "^3.0.1",
     "@eslint/js": "10.0.1",
     "@types/node": "26.2.0",
     "@types/pg": "8.23.1",

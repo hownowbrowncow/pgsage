@@ -1,0 +1,68 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write       # push version commits, create tags + GitHub releases
+      pull-requests: write   # open/update the "Version Packages" PR
+      id-token: write        # OIDC token for npm trusted publishing
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      # Do NOT set registry-url — it writes an .npmrc with an empty
+      # _authToken that blocks OIDC trusted publishing (npm prefers
+      # the explicit token over the OIDC exchange, even when empty).
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      # Node 22 ships npm 10.x; trusted publishing requires npm >= 11.5.1.
+      # Pin to npm@11 — npm@12 has regressions with concurrent `npm info`
+      # bursts that changeset publish fires, causing spurious re-publishes.
+      - name: Upgrade npm
+        run: npm install -g npm@11
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm turbo run build
+
+      # In version mode: opens/updates a "chore(release): version packages"
+      # PR that bumps package.json versions and writes CHANGELOG.md entries.
+      #
+      # In publish mode (after the version PR merges): publishes all packages
+      # with new versions to npm via OIDC trusted publishing, creates git tags
+      # (@pgsage/core@x.y.z etc.), and creates GitHub Releases.
+      #
+      # No NPM_TOKEN needed — each @pgsage/* package has a trusted publisher
+      # configured on npmjs.com pointing to this workflow (release.yml).
+      - name: Create Release PR or Publish
+        uses: changesets/action@v2
+        with:
+          version: pnpm version-packages
+          publish: pnpm changeset publish
+          commit: "chore(release): version packages"
+          title: "chore(release): version packages"
+          createGithubReleases: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
