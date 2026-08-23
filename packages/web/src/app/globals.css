@@ -1,0 +1,55 @@
+@import "@mantine/core/styles.css";
+
+:root {
+  --color-bg: #f7f8fa;
+  --color-fg: #14161b;
+  --color-muted: #5b616e;
+  --color-border: #e3e6eb;
+  --color-accent: #2e5eaa;
+  --color-accent-hover: #264f91;
+  --color-accent-orange: #c97a3d;
+  --color-card: #ffffff;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--color-bg);
+  color: var(--color-fg);
+}
+
+a {
+  color: var(--color-accent);
+}
+a:hover {
+  color: var(--color-accent-hover);
+}
+
+@keyframes ps-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes ps-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+    animation: none !important;
+  }
+}
