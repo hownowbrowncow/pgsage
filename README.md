@@ -1,18 +1,23 @@
 # pgsage
 
-A schema-aware SQL agent that translates natural-language questions into safe, grounded PostgreSQL queries.
+A schema-aware SQL agent that translates natural-language questions into safe, grounded PostgreSQL queries — with a web UI for exploring results visually or a CLI for piping into scripts.
 
-Ask questions in plain English. pgsage introspects your schema, retrieves relevant context via pgvector similarity search, generates SQL with Claude, validates it against an AST safety checker, estimates the query cost before executing, and returns results — with self-correction on failure.
+Ask questions in plain English. pgsage introspects your schema, retrieves relevant context via pgvector similarity search, generates SQL with Claude, validates it against an AST safety checker, estimates the query cost before executing, self-corrects on failure, and explains the results in natural language.
 
 ---
 
 ## Features
 
 - **Natural language to SQL** — Claude + Voyage AI embeddings for schema-aware query generation
+- **LLM-generated answers** — dedicated explainer stage produces concise natural-language summaries from query results
 - **Safe by default** — AST validator rejects non-SELECT statements, DDL, and dangerous functions; read-only execution pool; configurable row and cost limits
 - **Self-correcting** — failed queries are retried with error context; corrector detects zero-row bugs and refines automatically
 - **Assumption surfacing** — ambiguous terms produce explicit assumptions so you know what the agent interpreted
+- **Web UI** — Next.js dashboard with SSE streaming, animated search, granular pipeline progress, and data visualizations (BigNumber, StatRow, BarChart, GroupedBarChart)
 - **Composable SDK** — use the full pipeline or individual stages (`validate`, `createEstimator`, `createExecutor`, etc.)
+- **Progress callbacks** — `onProgress` hook on `agent.query()` for real-time pipeline stage reporting
+
+<!-- TODO: screenshot — hero shot of a BarChart result with prose answer and assumptions -->
 
 ---
 
@@ -28,9 +33,9 @@ Question
      │ schema context
      ▼
 ┌──────────┐    Claude       ┌──────────────────┐
-│ Planner  │◄───Sonnet 4.5───│  few-shot prompt │
+│ Planner  │◄───Sonnet 4.6───│  few-shot prompt │
 └────┬─────┘                 └──────────────────┘
-     │ SQL + assumptions
+     │ SQL + assumptions + displayHint
      ▼
 ┌──────────┐
 │ Validator│  — AST parse; rejects non-SELECT / multi-statement / DDL
@@ -52,7 +57,12 @@ Question
 └────┬─────┘
      │
      ▼
-QueryResponse { sql, rows, fields, assumptions, attempts, … }
+┌──────────┐    Claude       ┌──────────────────┐
+│ Explainer│◄───Sonnet 4.6───│  result rows     │
+└────┬─────┘                 └──────────────────┘
+     │ natural-language answer
+     ▼
+QueryResponse { answer, sql, rows, fields, assumptions, displayHint, attempts, … }
 ```
 
 ### Packages
@@ -61,6 +71,7 @@ QueryResponse { sql, rows, fields, assumptions, attempts, … }
 |---------|-------------|
 | `@pgsage/core` | SDK — all pipeline stages + `createAgent()` entrypoint |
 | `@pgsage/cli` | Thin CLI wrapper (`pgsage query "..."`) |
+| `@pgsage/web` | Next.js web UI with data visualizations and SSE streaming |
 | `@pgsage/loaders` | Census ACS data ingestion pipeline |
 | `@pgsage/eval` | 30-question evaluation harness |
 
@@ -78,7 +89,7 @@ QueryResponse { sql, rows, fields, assumptions, attempts, … }
 ### 1. Clone and install
 
 ```sh
-git clone https://github.com/your-org/pgsage.git
+git clone https://github.com/hownowbrowncow/pgsage.git
 cd pgsage
 pnpm install
 ```
@@ -124,7 +135,7 @@ This loads 247 ACS variables × 3,274 geographies = ~808K estimates into Postgre
 pnpm build
 ```
 
-### 6. Query
+### 6. Query via CLI
 
 ```sh
 # Default: coloured table output
@@ -134,6 +145,13 @@ node --env-file=.env node_modules/.bin/pgsage query \
 # Or link the binary globally:
 pnpm --filter @pgsage/cli link --global
 pgsage query "Top 10 counties by total population"
+```
+
+### 7. Start the web UI
+
+```sh
+pnpm dev:web
+# Open http://localhost:3000
 ```
 
 ---
@@ -180,6 +198,8 @@ pgsage query "Median rent in California counties" --raw | jq '.[0]'
 
 ## SDK Usage
 
+### Basic
+
 ```ts
 import {
   createAgent,
@@ -198,10 +218,30 @@ const response = await agent.query(
   "Which counties have a median household income above $100,000?",
 );
 
+console.log(response.answer);       // natural-language explanation
 console.log(response.sql);          // the generated SQL
 console.log(response.rows);         // result rows
+console.log(response.fields);       // column names
+console.log(response.displayHint);  // suggested viz: "big" | "bar" | "statrow" | "grouped" | "table"
 console.log(response.assumptions);  // what the planner assumed
 console.log(response.attempts);     // any self-correction attempts
+```
+
+### With progress reporting
+
+```ts
+const response = await agent.query(
+  "Which counties have a median household income above $100,000?",
+  {
+    onProgress: (step, label) => {
+      console.log(`[${step}] ${label}`);
+      // [0] Searching schema…
+      // [1] Generating SQL…
+      // [2] Validating & executing…
+      // [4] Summarizing results…
+    },
+  },
+);
 ```
 
 ### Composable stages
@@ -215,11 +255,11 @@ import { validator, estimator, executor } from "@pgsage/core";
 const result = validator.validate("SELECT 1");
 
 // Estimate cost before executing
-const est = createEstimator({ pool });
+const est = estimator.createEstimator({ pool });
 const { exceedsThreshold, planCost } = await est.estimate(sql);
 
 // Execute on a read-only pool with row limit
-const exec = createExecutor({ pool: readonlyPool, rowLimit: 100 });
+const exec = executor.createExecutor({ pool: readonlyPool, rowLimit: 100 });
 const { rows, fields, truncated } = await exec.execute(sql);
 ```
 
@@ -256,6 +296,9 @@ pnpm lint           # ESLint (flat config, type-aware)
 pnpm typecheck      # tsc --noEmit across all packages
 pnpm eval           # run the 30-question eval benchmark
 
+pnpm dev:web        # start the Next.js web UI (http://localhost:3000)
+pnpm build:web      # production build of the web UI
+
 pnpm db:up          # start Postgres in Docker
 pnpm db:down        # stop (preserves data)
 pnpm db:backup      # pg_dump → backups/pgsage-<timestamp>.sql.gz
@@ -269,6 +312,7 @@ pnpm db:restore     # restore latest backup
 - **Database**: PostgreSQL 16 + pgvector 0.8
 - **LLM**: Claude Sonnet 4.6 via Mastra
 - **Embeddings**: Voyage AI `voyage-4-lite` (1024 dimensions)
+- **Web**: Next.js 15 App Router, React 19, Mantine v7, SSE streaming
 - **Testing**: Vitest 4
 - **Linting**: ESLint flat config + typescript-eslint
 
@@ -279,13 +323,15 @@ pnpm db:restore     # restore latest backup
 ```
 pgsage/
 ├── packages/
-│   ├── core/          @pgsage/core   — SDK (all pipeline stages)
-│   ├── cli/           @pgsage/cli    — CLI wrapper
+│   ├── core/          @pgsage/core    — SDK (all pipeline stages)
+│   ├── cli/           @pgsage/cli     — CLI wrapper
+│   ├── web/           @pgsage/web     — Next.js web UI
 │   ├── loaders/       @pgsage/loaders — Census ACS data pipeline
-│   └── eval/          @pgsage/eval   — evaluation harness
+│   └── eval/          @pgsage/eval    — evaluation harness
 ├── migrations/        node-pg-migrate SQL migrations
 ├── docker/            Docker Compose + Postgres init scripts
-├── docs/              technical brief and architecture notes
+├── docs/              technical briefs and architecture notes
+├── design/            UI design comps
 └── backups/           pg_dump backups (gitignored)
 ```
 
