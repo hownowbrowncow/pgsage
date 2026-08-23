@@ -1,0 +1,39 @@
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 64px 0 48px 0;
+}
+
+.dots {
+  display: flex;
+  gap: 8px;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.dotPast {
+  composes: dot;
+  background: var(--color-accent);
+}
+
+.dotActive {
+  composes: dot;
+  background: var(--color-accent);
+  animation: ps-pulse 1.6s ease-in-out infinite;
+}
+
+.dotFuture {
+  composes: dot;
+  background: var(--color-border);
+}
+
+.label {
+  font-size: 13.5px;
+  color: var(--color-muted);
+}
