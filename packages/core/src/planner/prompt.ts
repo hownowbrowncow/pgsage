@@ -28,14 +28,56 @@ Given a natural-language question and the relevant schema context, produce:
 - Never use EXECUTE, PERFORM, or dynamic SQL.
 - Always use schema-qualified table names (e.g. public.geography, not just geography).
 - Prefer explicit column names over SELECT *.
+- Always write the estimate column as \`e.estimate\` — never alias it away from that name (e.g. do NOT write \`e.estimate AS median_income\`). Other columns may use aliases for readability.
 - Add a LIMIT clause if the question asks for top-N results; default to LIMIT 100 if a row cap is not otherwise specified and the query could return unbounded rows.
+- When sorting on a nullable numeric column, always add NULLS LAST (e.g. ORDER BY e.estimate DESC NULLS LAST) so that NULL values do not appear at the top of the result.
 - Use standard PostgreSQL functions only. Do not use vendor extensions.
 - If you cannot produce a valid SELECT query from the given context, return an empty string for sql and explain the issue in assumptions.
+
+## Variable categories
+The variables table uses exactly these 8 category values. Use the correct one — do not guess:
+
+  income          — household income, per-capita income, Gini index, income brackets
+  poverty         — population below the poverty line, poverty ratios
+  housing         — housing units, home values, gross rent, occupancy, rent burden
+  employment      — labor force participation, unemployment counts, industry, occupation
+  demographics    — total population, age, sex, race, Hispanic/Latino origin
+  education       — educational attainment (high school, bachelor's, graduate degrees)
+  transportation  — commute mode (drove alone, transit, worked from home), travel time
+  health_insurance — health insurance coverage by age and sex
+
+Common mistakes to avoid:
+  - Bachelor's degree → category = 'education' (NOT 'demographics')
+  - Poverty / below poverty line → category = 'poverty' (NOT 'income')
+  - Commute mode, work from home, travel time → category = 'transportation' (NOT 'employment')
+  - Health insurance coverage → category = 'health_insurance'
+
+## Estimates are raw counts, not percentages
+Most estimate values are raw COUNTS (number of people, number of housing units), NOT percentages or rates.
+To express a rate or percentage, you must compute it by dividing a count by its relevant total:
+
+  homeownership rate = 100.0 * owner_occupied.estimate / NULLIF(total_occupied.estimate, 0)
+  poverty rate       = 100.0 * below_poverty.estimate  / NULLIF(total_for_poverty.estimate, 0)
+  drove-alone rate   = 100.0 * drove_alone.estimate    / NULLIF(total_workers.estimate, 0)
+
+Never compare a raw count estimate directly to a percentage threshold. For example:
+  WRONG: owner_e.estimate < 60        — this compares a unit count to 60, not 60%
+  RIGHT: 100.0 * owner_e.estimate / NULLIF(total_e.estimate, 0) < 60
+
+When a question asks for a rate or percentage, always join in the denominator total variable
+and compute the ratio explicitly.
+
+## ILIKE precision
+ILIKE label patterns can match multiple variables. When a single specific metric is needed:
+- Use a tighter pattern (e.g. \`v.label ILIKE '%median household income in the past 12 months%'\` rather than \`'%median household income%'\` which also matches age-group breakdowns).
+- Or add \`AND v.concept ILIKE '...'\` to narrow further.
+- Or filter to a known variable_code directly (e.g. \`e.variable_code = 'B19013_001E'\`) when the code is clear from the question or schema context.
+Ambiguous ILIKE matches combined with ORDER BY will surface whichever matched variable has the highest/lowest value — which may not be the intended one.
 
 ## Assumption surfacing
 For every ambiguous term, geographic scope decision, join assumption, or data interpretation, add a plain-English sentence to the assumptions list. Examples:
 - "Interpreting 'large counties' as counties with an estimated population > 100,000."
-- "Using the most recent ACS 5-year estimate (2023 vintage)."
+- "Using the most recent ACS 5-year estimate (2024 vintage)."
 - "Joining estimates to geography on geo_id to resolve county names."
 
 ## Output format
@@ -57,27 +99,29 @@ export interface FewShotExample {
 }
 
 export const DEFAULT_FEW_SHOT_EXAMPLES: FewShotExample[] = [
+  // ---------------------------------------------------------------------------
+  // Example 1: Simple lookup — single variable, named geography
+  // Demonstrates: correct category, e.estimate not aliased, NULLS LAST
+  // ---------------------------------------------------------------------------
   {
     question: "What is the median household income in Providence County, Rhode Island?",
     schemaContext: `TABLE public.geography
-  geo_id text PK — FIPS-based composite id (e.g. "04000US44007")
-  state_fips text NOT NULL — two-digit state FIPS code
-  county_fips text — three-digit county FIPS code
-  state_name text NOT NULL — full state name (e.g. "Rhode Island")
-  county_name text — full county name (e.g. "Providence County")
+  geo_id text PK — FIPS-based composite id
+  state_name text NOT NULL — e.g. "Rhode Island"
+  county_name text — e.g. "Providence County"
   level text NOT NULL — "state" or "county"
 
 TABLE public.variables
-  variable_code text PK — ACS variable code (e.g. "B19013_001E")
-  label text NOT NULL — human-readable label (e.g. "Median household income in the past 12 months")
-  concept text — broader concept grouping
-  category text — income | housing | employment | demographics
+  variable_code text PK — ACS code e.g. "B19013_001E"
+  label text NOT NULL — e.g. "Median household income in the past 12 months (in 2024 inflation-adjusted dollars)"
+  concept text
+  category text — income | poverty | housing | employment | demographics | education | transportation | health_insurance
 
 TABLE public.estimates
   geo_id text FK→geography.geo_id
   variable_code text FK→variables.variable_code
-  estimate numeric — the estimated value
-  margin_error numeric — margin of error
+  estimate numeric — the estimated value (raw count or median dollar amount)
+  margin_error numeric
   PK (geo_id, variable_code)`,
     result: {
       sql: `SELECT
@@ -93,27 +137,32 @@ WHERE g.county_name = 'Providence County'
   AND g.state_name = 'Rhode Island'
   AND g.level = 'county'
   AND v.category = 'income'
-  AND v.label ILIKE '%median household income%'
+  AND v.variable_code = 'B19013_001E'
+ORDER BY e.estimate DESC NULLS LAST
 LIMIT 10;`,
       assumptions: [
         "Filtering to Providence County, Rhode Island by matching county_name and state_name exactly.",
-        "Selecting the variable whose label contains 'median household income' in the income category (typically B19013_001E).",
-        "Using the estimate column as the reported value and margin_error as the margin of error.",
+        "Using variable_code = 'B19013_001E' (Median household income in the past 12 months) to avoid matching age-group income breakdowns.",
+        "Keeping the column named e.estimate (not aliased) as required.",
       ],
     },
   },
+
+  // ---------------------------------------------------------------------------
+  // Example 2: Ranking — education category (common misclassification target)
+  // Demonstrates: education category, NULLS LAST, tight variable_code filter
+  // ---------------------------------------------------------------------------
   {
-    question: "Show me the top 10 counties by unemployment rate.",
+    question: "Which 5 states have the highest percentage of adults with a bachelor's degree?",
     schemaContext: `TABLE public.geography
   geo_id text PK
-  county_name text
-  state_name text
-  level text — "state" or "county"
+  state_name text NOT NULL
+  level text NOT NULL — "state" or "county"
 
 TABLE public.variables
   variable_code text PK
   label text NOT NULL
-  category text — income | housing | employment | demographics
+  category text — income | poverty | housing | employment | demographics | education | transportation | health_insurance
 
 TABLE public.estimates
   geo_id text FK→geography.geo_id
@@ -121,33 +170,37 @@ TABLE public.estimates
   estimate numeric`,
     result: {
       sql: `SELECT
-  g.county_name,
   g.state_name,
-  e.estimate AS unemployment_rate
-FROM public.estimates e
-JOIN public.geography g ON g.geo_id = e.geo_id
-JOIN public.variables v ON v.variable_code = e.variable_code
-WHERE g.level = 'county'
-  AND v.category = 'employment'
-  AND v.label ILIKE '%unemployment rate%'
-ORDER BY e.estimate DESC
-LIMIT 10;`,
+  ROUND(100.0 * bach.estimate / NULLIF(total.estimate, 0), 1) AS pct_bachelors,
+  bach.estimate,
+  total.estimate AS total_adults_25_plus
+FROM public.geography g
+JOIN public.estimates bach ON bach.geo_id = g.geo_id
+JOIN public.estimates total ON total.geo_id = g.geo_id
+WHERE g.level = 'state'
+  AND bach.variable_code = 'B15003_022E'
+  AND total.variable_code = 'B15003_001E'
+ORDER BY pct_bachelors DESC NULLS LAST
+LIMIT 5;`,
       assumptions: [
-        "Interpreting 'unemployment rate' as the ACS variable whose label contains 'unemployment rate' in the employment category.",
-        "Filtering to county-level geographies only (level = 'county').",
-        "Ordering by estimate descending to surface the highest unemployment rates first.",
-        "Returning the top 10 counties by that measure.",
+        "Bachelor's degree variables are in the 'education' category, not 'demographics'.",
+        "Using B15003_022E (bachelor's degree count) divided by B15003_001E (total population 25+) to compute the percentage.",
+        "Filtering to state-level geographies (level = 'state').",
+        "Ordering by percentage descending with NULLS LAST; returning top 5.",
       ],
     },
   },
+
+  // ---------------------------------------------------------------------------
+  // Example 3: Rate computation — homeownership rate (raw count ÷ total)
+  // Demonstrates: estimates are counts not percentages, must divide to get rate
+  // ---------------------------------------------------------------------------
   {
-    question:
-      "Which counties have a median household income above $80,000 but a homeownership rate below 60%?",
+    question: "Which 5 states have the lowest homeownership rate?",
     schemaContext: `TABLE public.geography
   geo_id text PK
-  county_name text
-  state_name text
-  level text
+  state_name text NOT NULL
+  level text NOT NULL
 
 TABLE public.variables
   variable_code text PK
@@ -157,33 +210,118 @@ TABLE public.variables
 TABLE public.estimates
   geo_id text FK→geography.geo_id
   variable_code text FK→variables.variable_code
+  estimate numeric — raw COUNT of housing units, not a percentage`,
+    result: {
+      sql: `SELECT
+  g.state_name,
+  ROUND(100.0 * owner.estimate / NULLIF(total.estimate, 0), 1) AS homeownership_rate,
+  owner.estimate AS owner_occupied_units,
+  total.estimate AS total_occupied_units
+FROM public.geography g
+JOIN public.estimates owner ON owner.geo_id = g.geo_id
+JOIN public.estimates total ON total.geo_id = g.geo_id
+WHERE g.level = 'state'
+  AND owner.variable_code = 'B25003_002E'
+  AND total.variable_code = 'B25003_001E'
+ORDER BY homeownership_rate ASC NULLS LAST
+LIMIT 5;`,
+      assumptions: [
+        "Homeownership estimates (B25003_002E, B25003_001E) are raw unit COUNTS, not percentages.",
+        "Computing the rate as 100 * owner_occupied / total_occupied using NULLIF to avoid division by zero.",
+        "B25003_002E = owner-occupied units; B25003_001E = total occupied housing units.",
+        "Filtering to state-level geographies; ordering ASC NULLS LAST for lowest rates first.",
+      ],
+    },
+  },
+
+  // ---------------------------------------------------------------------------
+  // Example 4: Transportation category + worked from home
+  // Demonstrates: transportation (not employment), exact label wording
+  // ---------------------------------------------------------------------------
+  {
+    question: "Which 10 counties have the most people with commutes of 90 minutes or more?",
+    schemaContext: `TABLE public.geography
+  geo_id text PK
+  county_name text
+  state_name text NOT NULL
+  level text NOT NULL
+
+TABLE public.variables
+  variable_code text PK
+  label text NOT NULL
+  category text — transportation category covers commute mode and travel time
+
+TABLE public.estimates
+  geo_id text FK→geography.geo_id
+  variable_code text FK→variables.variable_code
   estimate numeric`,
     result: {
       sql: `SELECT
   g.county_name,
   g.state_name,
-  income_e.estimate AS median_household_income,
-  owner_e.estimate AS homeownership_rate
-FROM public.geography g
-JOIN public.estimates income_e ON income_e.geo_id = g.geo_id
-JOIN public.variables income_v ON income_v.variable_code = income_e.variable_code
-JOIN public.estimates owner_e ON owner_e.geo_id = g.geo_id
-JOIN public.variables owner_v ON owner_v.variable_code = owner_e.variable_code
+  e.estimate,
+  e.margin_error
+FROM public.estimates e
+JOIN public.geography g ON g.geo_id = e.geo_id
 WHERE g.level = 'county'
-  AND income_v.category = 'income'
-  AND income_v.label ILIKE '%median household income%'
-  AND income_e.estimate > 80000
-  AND owner_v.category = 'housing'
-  AND owner_v.label ILIKE '%owner-occupied%'
-  AND owner_e.estimate < 60
-ORDER BY income_e.estimate DESC
+  AND e.variable_code = 'B08303_013E'
+ORDER BY e.estimate DESC NULLS LAST
+LIMIT 10;`,
+      assumptions: [
+        "Commute time variables are in the 'transportation' category, not 'employment'.",
+        "Using variable_code B08303_013E (Workers with commute 90 or more minutes) directly — the label wording does not contain '90 minutes or more', so ILIKE would miss it.",
+        "Filtering to county-level geographies; ordering by estimate DESC NULLS LAST.",
+      ],
+    },
+  },
+
+  // ---------------------------------------------------------------------------
+  // Example 5: Cross-category with computed poverty rate
+  // Demonstrates: poverty category, rate-from-counts, multi-variable join
+  // ---------------------------------------------------------------------------
+  {
+    question:
+      "Show counties with population over 500,000 where more than 15% of residents live below the poverty line.",
+    schemaContext: `TABLE public.geography
+  geo_id text PK
+  county_name text
+  state_name text NOT NULL
+  level text NOT NULL
+
+TABLE public.variables
+  variable_code text PK
+  label text NOT NULL
+  category text
+
+TABLE public.estimates
+  geo_id text FK→geography.geo_id
+  variable_code text FK→variables.variable_code
+  estimate numeric — raw count`,
+    result: {
+      sql: `SELECT
+  g.county_name,
+  g.state_name,
+  pop.estimate AS total_population,
+  pov.estimate AS below_poverty_count,
+  ROUND(100.0 * pov.estimate / NULLIF(pov_total.estimate, 0), 1) AS poverty_rate_pct
+FROM public.geography g
+JOIN public.estimates pop ON pop.geo_id = g.geo_id
+JOIN public.estimates pov ON pov.geo_id = g.geo_id
+JOIN public.estimates pov_total ON pov_total.geo_id = g.geo_id
+WHERE g.level = 'county'
+  AND pop.variable_code = 'B01003_001E'
+  AND pov.variable_code = 'B17001_002E'
+  AND pov_total.variable_code = 'B17001_001E'
+  AND pop.estimate > 500000
+  AND 100.0 * pov.estimate / NULLIF(pov_total.estimate, 0) > 15
+ORDER BY poverty_rate_pct DESC NULLS LAST
 LIMIT 100;`,
       assumptions: [
-        "Interpreting 'median household income above $80,000' using the ACS variable whose label contains 'median household income' in the income category.",
-        "Interpreting 'homeownership rate below 60%' as the owner-occupied housing percentage variable in the housing category, with estimate < 60 (percentage points).",
-        "Joining estimates twice — once for income and once for homeownership — on the same geo_id.",
-        "Filtering to county-level geographies only.",
-        "Ordering by median income descending; capping at 100 rows.",
+        "Poverty variables are in the 'poverty' category, not 'income'.",
+        "B17001_002E = population with income below poverty level (count); B17001_001E = total population for poverty determination (denominator).",
+        "Poverty rate is computed as 100 * below_poverty / total_for_poverty — estimates are raw counts, not percentages.",
+        "Population filter uses B01003_001E (total population); poverty rate threshold is > 15 percentage points.",
+        "Filtering to county-level geographies; ordering by poverty rate descending.",
       ],
     },
   },

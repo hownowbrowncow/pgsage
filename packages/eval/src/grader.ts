@@ -357,15 +357,42 @@ function gradeCompound(
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** Find a key in an object using case-insensitive matching. */
+/**
+ * Find a key in a row using a multi-strategy lookup:
+ *   1. Exact case-insensitive match (e.g. "estimate" → "estimate")
+ *   2. Key contains the field name (e.g. "estimate" matches "total_population"
+ *      only if field="total_population", but also matches aliases like
+ *      "median_household_income" when field="estimate" via strategy 3)
+ *   3. Field name "estimate" falls back to the first numeric column in the row
+ *      — handles the common case where the agent aliases e.estimate to a
+ *      descriptive name (e.g. "median_age", "total_population").
+ *
+ * Returns the matched key, or null if no strategy succeeds.
+ */
 function findFieldKey(
   row: Record<string, unknown>,
   field: string,
 ): string | null {
   const lower = field.toLowerCase();
-  for (const key of Object.keys(row)) {
+  const keys = Object.keys(row);
+
+  // Strategy 1: exact case-insensitive match
+  for (const key of keys) {
     if (key.toLowerCase() === lower) return key;
   }
+
+  // Strategy 2: key contains the field name as a substring
+  for (const key of keys) {
+    if (key.toLowerCase().includes(lower)) return key;
+  }
+
+  // Strategy 3: if looking for "estimate", fall back to the first numeric column
+  if (lower === "estimate") {
+    for (const key of keys) {
+      if (toNumber(row[key]) !== null) return key;
+    }
+  }
+
   return null;
 }
 

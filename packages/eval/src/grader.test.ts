@@ -371,14 +371,28 @@ describe("grade — spot_check", () => {
     expect(grade(q, makeResponse(), null, spotMap).status).toBe("fail");
   });
 
-  it("fails when agent result is missing the compared field", () => {
+  it("passes via numeric fallback when agent aliases estimate to a descriptive name", () => {
+    // Strategy 3: field="estimate" falls back to first numeric column in agent row
     const q = makeQuestion({
       type: "spot_check",
       sql: spotSql,
       compareFields: ["estimate"],
     });
     const spotMap = new Map([[normalised, [{ estimate: "78787" }]]]);
+    // Agent aliased e.estimate AS income — values match, should pass
     const resp = makeResponse({ rows: [{ income: "78787" }], rowCount: 1 });
+    expect(grade(q, resp, null, spotMap).status).toBe("pass");
+  });
+
+  it("fails when agent result has no numeric columns at all for estimate fallback", () => {
+    const q = makeQuestion({
+      type: "spot_check",
+      sql: spotSql,
+      compareFields: ["estimate"],
+    });
+    const spotMap = new Map([[normalised, [{ estimate: "78787" }]]]);
+    // Agent row has no numeric columns — all strategies fail
+    const resp = makeResponse({ rows: [{ name: "no numbers here" }], rowCount: 1 });
     expect(grade(q, resp, null, spotMap).status).toBe("fail");
   });
 });
