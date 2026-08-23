@@ -15,6 +15,30 @@
   "files": [
     "dist"
   ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hownowbrowncow/pgsage.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://github.com/hownowbrowncow/pgsage/tree/main/packages/core",
+  "bugs": "https://github.com/hownowbrowncow/pgsage/issues",
+  "keywords": [
+    "postgres",
+    "postgresql",
+    "sql",
+    "ai",
+    "agent",
+    "pgvector",
+    "claude",
+    "anthropic",
+    "natural-language",
+    "embeddings",
+    "text-to-sql",
+    "llm"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.typecheck.json",

@@ -5,6 +5,10 @@
   "type": "module",
   "description": "Schema-aware SQL agent for grounding LLM-generated queries in real database schemas.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hownowbrowncow/pgsage.git"
+  },
   "engines": {
     "node": ">=20.11.0"
   },
