@@ -1,0 +1,185 @@
+.root {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+/* Attempt card */
+.attempt {
+  background: var(--demo-surface);
+  border: 1px solid var(--demo-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.attempt[data-success] {
+  border-color: #86efac;
+}
+
+.attemptHeader {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.85rem;
+  border-bottom: 1px solid var(--demo-border);
+}
+
+.attemptBadge {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.18rem 0.5rem;
+  border-radius: 99px;
+}
+
+.attemptBadge[data-status="fail"] {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.attemptBadge[data-status="pass"] {
+  background: #dcfce7;
+  color: #16a34a;
+}
+
+.attemptLabel {
+  font-size: 0.72rem;
+  color: var(--demo-muted);
+}
+
+.badSql,
+.goodSql {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.72rem;
+  line-height: 1.6;
+  margin: 0;
+  padding: 0.75rem 0.85rem;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+
+.badSql {
+  background: #0f1117;
+  color: #ff8585;
+}
+
+.goodSql {
+  background: #0f1117;
+  color: #a6e3a1;
+}
+
+/* Error banner */
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  background: #fef2f2;
+  border-top: 1px solid #fecaca;
+  padding: 0.6rem 0.85rem;
+  overflow: hidden;
+}
+
+.errorIcon {
+  color: #dc2626;
+  font-weight: 700;
+  font-size: 0.8rem;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.errorText {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.68rem;
+  line-height: 1.5;
+  color: #991b1b;
+}
+
+/* Success banner */
+.success {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: #f0fdf4;
+  border-top: 1px solid #86efac;
+  padding: 0.55rem 0.85rem;
+  font-size: 0.75rem;
+  color: #166534;
+  font-weight: 500;
+}
+
+.successIcon {
+  font-weight: 700;
+  color: #16a34a;
+}
+
+/* Loop arrow */
+.loopRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.25rem;
+}
+
+.loopLine {
+  flex: 1;
+  height: 1px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--demo-accent) 0px,
+    var(--demo-accent) 4px,
+    transparent 4px,
+    transparent 10px
+  );
+  opacity: 0.4;
+}
+
+.loopLabel {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.62rem;
+  color: var(--demo-muted);
+  white-space: nowrap;
+}
+
+.loopArrow {
+  font-size: 1.1rem;
+  color: var(--demo-accent);
+  opacity: 0.7;
+}
+
+/* Budget indicator */
+.budget {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.1rem 0.25rem;
+}
+
+.budgetLabel {
+  font-size: 0.68rem;
+  color: var(--demo-muted);
+  font-weight: 600;
+}
+
+.budgetDots {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.budgetDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--demo-border);
+}
+
+.budgetDot[data-used="true"] {
+  background: var(--demo-accent);
+}
+
+.budgetText {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.65rem;
+  color: var(--demo-muted);
+}

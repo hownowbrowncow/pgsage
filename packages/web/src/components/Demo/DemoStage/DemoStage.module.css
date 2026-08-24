@@ -1,0 +1,178 @@
+.section {
+  position: relative;
+}
+
+/* Tall scroll runway gives the sticky content time to breathe */
+.runway {
+  position: relative;
+  min-height: 160vh;
+}
+
+@media (max-width: 768px) {
+  .runway {
+    min-height: 120vh;
+  }
+}
+
+/* Sentinel positioned 20% into the runway so animation triggers
+   after the user has consciously scrolled into the section */
+.trigger {
+  position: absolute;
+  top: 20%;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+/* The visible content pins in the viewport */
+.sticky {
+  position: sticky;
+  top: 8vh;
+  padding: 0 clamp(1.5rem, 5vw, 5rem);
+  padding-bottom: 4rem;
+}
+
+/* Stage badge */
+.badge {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.badgeNum {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--demo-accent);
+  letter-spacing: 0.08em;
+  opacity: 0.7;
+}
+
+.badgeLabel {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--demo-accent);
+  background: color-mix(in srgb, var(--demo-accent) 10%, transparent);
+  padding: 0.2rem 0.6rem;
+  border-radius: 99px;
+}
+
+/* Section title */
+.title {
+  font-size: clamp(1.6rem, 3.5vw, 2.6rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--demo-fg);
+  margin: 0 0 2.5rem;
+  line-height: 1.15;
+}
+
+/* Two-column layout */
+.columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(2rem, 5vw, 5rem);
+  align-items: start;
+}
+
+.columns.reverse {
+  direction: rtl;
+}
+
+.columns.reverse > * {
+  direction: ltr;
+}
+
+@media (max-width: 900px) {
+  .columns {
+    grid-template-columns: 1fr;
+    direction: ltr !important;
+  }
+  .columns > * {
+    direction: ltr !important;
+  }
+}
+
+/* Animation panel */
+.animation {
+  min-height: 280px;
+  display: flex;
+  align-items: flex-start;
+}
+
+/* Explanation panel */
+.explanation {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding-top: 0.5rem;
+}
+
+/* Explanation typographic elements */
+.explainHeading {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--demo-accent);
+  margin: 0;
+}
+
+.explainText {
+  font-size: clamp(0.9rem, 1.5vw, 1.05rem);
+  line-height: 1.7;
+  color: var(--demo-muted);
+  margin: 0;
+}
+
+/* Tech detail pills */
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.pill {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  background: var(--demo-surface);
+  border: 1px solid var(--demo-border);
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem;
+  min-width: 120px;
+}
+
+.pillLabel {
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--demo-muted);
+}
+
+.pillValue {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--demo-fg);
+}
+
+/* Inline code block in explanation */
+.explainCode {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.78rem;
+  line-height: 1.6;
+  background: var(--demo-surface);
+  border: 1px solid var(--demo-border);
+  border-radius: 8px;
+  padding: 0.85rem 1rem;
+  margin: 0;
+  overflow-x: auto;
+  color: var(--demo-fg);
+  white-space: pre;
+}

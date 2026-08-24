@@ -1,0 +1,103 @@
+/* Demo page CSS custom properties — distinct from the main app theme */
+.root {
+  --demo-bg: #fafbfc;
+  --demo-fg: #0f1117;
+  --demo-muted: #5b6270;
+  --demo-border: #e4e8ef;
+  --demo-surface: #ffffff;
+  --demo-card: #ffffff;
+  --demo-accent: #2e5eaa;
+
+  background: var(--demo-bg);
+  color: var(--demo-fg);
+  font-family: "Inter", sans-serif;
+  min-height: 100dvh;
+  position: relative;
+}
+
+.main {
+  position: relative;
+  z-index: 1;
+  /* Expose custom props to child components */
+  --demo-bg: #fafbfc;
+  --demo-fg: #0f1117;
+  --demo-muted: #5b6270;
+  --demo-border: #e4e8ef;
+  --demo-surface: #ffffff;
+  --demo-card: #ffffff;
+  --demo-accent: #2e5eaa;
+}
+
+/* Pipeline section wrapper — contains connector + all stages */
+.pipeline {
+  position: relative;
+  padding-left: clamp(2.5rem, 5vw, 5rem); /* space for the connector line on desktop */
+}
+
+@media (max-width: 900px) {
+  .pipeline {
+    padding-left: 0;
+  }
+}
+
+/* Footer CTA */
+.footer {
+  padding: clamp(4rem, 8vw, 8rem) clamp(1.5rem, 5vw, 5rem);
+  display: flex;
+  justify-content: center;
+  position: relative;
+  z-index: 1;
+}
+
+.footerInner {
+  text-align: center;
+  max-width: 480px;
+  background: var(--demo-surface);
+  border: 1px solid var(--demo-border);
+  border-radius: 20px;
+  padding: clamp(2rem, 4vw, 3.5rem);
+  box-shadow:
+    0 4px 6px -1px rgba(0, 0, 0, 0.04),
+    0 20px 40px -8px rgba(46, 94, 170, 0.08);
+}
+
+.footerTitle {
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--demo-fg);
+  margin: 0 0 0.75rem;
+}
+
+.footerText {
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--demo-muted);
+  margin: 0 0 1.75rem;
+}
+
+.footerCta {
+  display: inline-block;
+  background: var(--demo-accent);
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 0.7rem 1.6rem;
+  border-radius: 10px;
+  text-decoration: none;
+  transition: background 0.2s ease, transform 0.15s ease;
+}
+
+.footerCta:hover {
+  background: #264f91;
+  transform: translateY(-1px);
+  color: #fff;
+}
+
+/* Ensure reduced-motion users get no parallax or animations */
+@media (prefers-reduced-motion: reduce) {
+  .root * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
