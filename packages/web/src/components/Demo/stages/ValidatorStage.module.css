@@ -1,0 +1,149 @@
+.root {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+/* Check rows */
+.check {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  background: var(--demo-surface);
+  border: 1px solid var(--demo-border);
+  border-radius: 12px;
+  padding: 0.9rem 1.1rem;
+}
+
+.checkLeft {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.checkIcon {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #dcfce7;
+  border: 1.5px solid #86efac;
+  color: #16a34a;
+  font-size: 0.85rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.checkLabel {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--demo-fg);
+}
+
+.checkSublabel {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.65rem;
+  color: var(--demo-muted);
+  margin-top: 0.1rem;
+}
+
+.checkRight {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.1rem;
+  text-align: right;
+}
+
+.checkDetail {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.68rem;
+  color: var(--demo-muted);
+}
+
+.checkValue {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #16a34a;
+}
+
+/* Result rows preview */
+.rowsWrap {
+  background: var(--demo-surface);
+  border: 1px solid var(--demo-border);
+  border-radius: 12px;
+  overflow: hidden;
+  margin-top: 0.25rem;
+}
+
+.rowsHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.6rem 0.9rem;
+  border-bottom: 1px solid var(--demo-border);
+}
+
+.rowsTitle {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--demo-fg);
+}
+
+.rowsCount {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.65rem;
+  color: var(--demo-muted);
+}
+
+.rowsTable {
+  display: flex;
+  flex-direction: column;
+}
+
+.rowsHead {
+  display: grid;
+  grid-template-columns: 1fr 100px 100px;
+  gap: 0.5rem;
+  padding: 0.45rem 0.9rem;
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--demo-muted);
+  border-bottom: 1px solid var(--demo-border);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr 100px 100px;
+  gap: 0.5rem;
+  padding: 0.45rem 0.9rem;
+  font-size: 0.75rem;
+  color: var(--demo-fg);
+  border-bottom: 1px solid var(--demo-border);
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+.mono {
+  font-family: "IBM Plex Mono", monospace;
+}
+
+.muted {
+  color: var(--demo-muted);
+}
+
+.rowEllipsis {
+  grid-template-columns: 1fr;
+  color: var(--demo-muted);
+  font-size: 0.7rem;
+  font-style: italic;
+}
