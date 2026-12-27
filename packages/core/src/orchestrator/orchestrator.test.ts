@@ -7,6 +7,11 @@ import type pg from "pg";
 // Mock factories
 // ---------------------------------------------------------------------------
 
+/** Transaction-control and SET statements issued by the executor itself. */
+function isControl(sql: string): boolean {
+  return /^(BEGIN|COMMIT|ROLLBACK|SET LOCAL)/.test(sql);
+}
+
 /** Minimal pg Pool mock that records queries and returns preset results. */
 function makePool(
   explainCost = 100,
@@ -16,8 +21,7 @@ function makePool(
   const release = vi.fn();
   const client = {
     query: vi.fn((sql: string) => {
-      // First call per client is always SET LOCAL statement_timeout
-      if (sql.startsWith("SET LOCAL")) return Promise.resolve({ rows: [], fields: [] });
+      if (isControl(sql)) return Promise.resolve({ rows: [], fields: [] });
       // Execute query
       return Promise.resolve({
         rows: execRows,
@@ -224,11 +228,9 @@ describe("createAgent()", () => {
   it("throws when correction is exhausted", async () => {
     // Pool that always fails execute queries
     const release = vi.fn();
-    let callCount = 0;
     const failClient = {
-      query: vi.fn(() => {
-        callCount++;
-        if (callCount === 1) return Promise.resolve({ rows: [], fields: [] }); // SET LOCAL
+      query: vi.fn((sql: string) => {
+        if (isControl(sql)) return Promise.resolve({ rows: [], fields: [] });
         return Promise.reject(new Error("always fails"));
       }),
       release,
@@ -280,7 +282,7 @@ describe("createAgent()", () => {
     let callCount = 0;
     const retryClient = {
       query: vi.fn((sql: string) => {
-        if (sql.startsWith("SET LOCAL")) return Promise.resolve({ rows: [], fields: [] });
+        if (isControl(sql)) return Promise.resolve({ rows: [], fields: [] });
         callCount++;
         if (callCount === 1) return Promise.reject(new Error("syntax error")); // first attempt fails
         return Promise.resolve({
@@ -308,5 +310,33 @@ describe("createAgent()", () => {
     });
 
     expect(steps).toContain(3); // "Correcting query…" was emitted
+  });
+
+  it("executes the winning query exactly once and returns its rows", async () => {
+    const dataQueries: string[] = [];
+    let call = 0;
+    const client = {
+      query: vi.fn((sql: string) => {
+        if (isControl(sql)) return Promise.resolve({ rows: [], fields: [] });
+        dataQueries.push(sql);
+        call++;
+        return Promise.resolve({ rows: [{ run: call }], fields: [{ name: "run" }] });
+      }),
+      release: vi.fn(),
+    };
+    const readonlyPool = makePool();
+    vi.spyOn(readonlyPool, "connect").mockResolvedValue(client as never);
+    const config = makeConfig({ readonlyPool });
+
+    await withMockedRetrieve([], async () => {
+      await withMockedPlanner("SELECT 1 AS run LIMIT 1", [], async () => {
+        await withMockedExplainer("Test answer.", async () => {
+          const agent = createAgent(config);
+          const result = await agent.query("test question");
+          expect(dataQueries).toHaveLength(1);
+          expect(result.rows).toEqual([{ run: 1 }]);
+        });
+      });
+    });
   });
 });

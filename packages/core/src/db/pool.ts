@@ -54,25 +54,33 @@ export function createPool(
   connectionString: string,
   options: PoolOptions = {},
 ): InstanceType<typeof Pool> {
+  return buildPool(connectionString, options, []);
+}
+
+/**
+ * Create a read-only pool for the executor stage.
+ * Connect it as the read-only role. On top of the role's grants, every
+ * session defaults to read-only transactions, so writes fail even if the
+ * connection string points at a more privileged role.
+ */
+export function createReadonlyPool(
+  connectionString: string,
+  options: PoolOptions = {},
+): InstanceType<typeof Pool> {
+  return buildPool(connectionString, options, ["-c default_transaction_read_only=on"]);
+}
+
+function buildPool(
+  connectionString: string,
+  options: PoolOptions,
+  extraSessionOptions: string[],
+): InstanceType<typeof Pool> {
   const opts = applyDefaults(options);
   return new Pool({
     connectionString,
     max: opts.max,
     idleTimeoutMillis: opts.idleTimeoutMillis,
     connectionTimeoutMillis: opts.connectionTimeoutMillis,
-    options: `--statement_timeout=${opts.statementTimeout}`,
+    options: [`-c statement_timeout=${opts.statementTimeout}`, ...extraSessionOptions].join(" "),
   });
-}
-
-/**
- * Create a read-only pool for the executor stage.
- * Identical to createPool but semantically scoped to a read-only role
- * connection string — no additional restrictions are enforced here beyond
- * what the DB role itself restricts.
- */
-export function createReadonlyPool(
-  connectionString: string,
-  options: PoolOptions = {},
-): InstanceType<typeof Pool> {
-  return createPool(connectionString, options);
 }

@@ -212,8 +212,7 @@ export function createAgent(config: OrchestratorConfig): Agent {
         );
       }
 
-      // Final execution: re-run the winning plan to get the result rows
-      const finalResult = await executePipeline(correction.plan.sql);
+      const finalResult = correction.result;
 
       // Step 4: Generate a natural-language answer via the explainer LLM
       progress(4, "Summarizing results\u2026");
