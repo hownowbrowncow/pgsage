@@ -1,6 +1,6 @@
 {
   "name": "@pgsage/core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Schema-aware SQL agent SDK: introspection, retrieval, planning, validation, and safe execution.",
   "license": "MIT",
   "type": "module",

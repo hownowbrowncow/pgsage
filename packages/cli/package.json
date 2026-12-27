@@ -1,6 +1,6 @@
 {
   "name": "@pgsage/cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "CLI wrapper for the pgsage SDK: npx pgsage query \"...\"",
   "license": "MIT",
   "type": "module",

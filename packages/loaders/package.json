@@ -1,6 +1,6 @@
 {
   "name": "@pgsage/loaders",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Dataset ingestion scripts (Census ACS) — kept separate from @pgsage/core so the SDK stays dataset-agnostic.",
   "license": "MIT",
   "type": "module",
