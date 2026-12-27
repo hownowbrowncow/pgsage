@@ -7,7 +7,7 @@
  *
  * Requires:
  *   DATABASE_URL          — read-write connection string
- *   DATABASE_READONLY_URL — read-only connection string (falls back to DATABASE_URL)
+ *   DATABASE_READONLY_URL — read-only connection string (pgsage_readonly role)
  *   VOYAGE_API_KEY        — Voyage AI embeddings
  *   ANTHROPIC_API_KEY     — Claude via Mastra
  *
@@ -44,7 +44,7 @@ function requireEnv(name: string): string {
 
 async function main(): Promise<void> {
   const databaseUrl = requireEnv("DATABASE_URL");
-  const readonlyUrl = process.env["DATABASE_READONLY_URL"] ?? databaseUrl;
+  const readonlyUrl = requireEnv("DATABASE_READONLY_URL");
   const voyageApiKey = requireEnv("VOYAGE_API_KEY");
   requireEnv("ANTHROPIC_API_KEY"); // validated here; Mastra reads it from env
 

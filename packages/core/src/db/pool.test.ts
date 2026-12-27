@@ -42,3 +42,30 @@ describe.skipIf(!DB_URL)("createReadonlyPool() — integration (real Postgres)",
     expect(res.rows[0]?.t).toBe("4321ms");
   });
 });
+
+const READONLY_URL = process.env["DATABASE_READONLY_URL"];
+
+describe.skipIf(!READONLY_URL)("read-only role grants — integration (real Postgres)", () => {
+  let pool: InstanceType<typeof pg.Pool> | undefined;
+
+  afterEach(async () => {
+    await pool?.end();
+  });
+
+  it("can read the agent tables", async () => {
+    pool = createReadonlyPool(READONLY_URL!);
+    for (const table of ["public.geography", "public.variables", "public.estimates"]) {
+      await expect(pool.query(`SELECT 1 FROM ${table} LIMIT 1`)).resolves.toBeDefined();
+    }
+  });
+
+  it.each(["public.schema_embeddings", "public.pgmigrations"])(
+    "cannot read housekeeping table %s",
+    async (table) => {
+      pool = createReadonlyPool(READONLY_URL!);
+      await expect(pool.query(`SELECT 1 FROM ${table} LIMIT 1`)).rejects.toThrow(
+        /permission denied/i,
+      );
+    },
+  );
+});

@@ -7,8 +7,8 @@
  *
  * Environment variables:
  *   DATABASE_URL          — required. read-write connection string.
- *   DATABASE_READONLY_URL — optional. read-only connection string.
- *                           Falls back to DATABASE_URL if not set.
+ *   DATABASE_READONLY_URL — required. read-only connection string (pgsage_readonly
+ *                           role). There is no fallback to DATABASE_URL.
  *   VOYAGE_API_KEY        — required. Voyage AI API key.
  *   ANTHROPIC_API_KEY     — required. Anthropic API key (read by Mastra).
  */
@@ -38,7 +38,7 @@ export interface CliOptions {
  */
 export function loadConfig(options: CliOptions = {}): CliConfig {
   const databaseUrl = requireEnv("DATABASE_URL");
-  const readonlyUrl = process.env["DATABASE_READONLY_URL"] ?? databaseUrl;
+  const readonlyUrl = requireEnv("DATABASE_READONLY_URL");
   const voyageApiKey = requireEnv("VOYAGE_API_KEY");
   requireEnv("ANTHROPIC_API_KEY"); // validated here; Mastra reads it from env
 
