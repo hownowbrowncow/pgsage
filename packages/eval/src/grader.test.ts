@@ -341,6 +341,92 @@ describe("grade — spot_check", () => {
     expect(grade(q, resp, null, spotMap).status).toBe("fail");
   });
 
+  describe("multi-row ground truth", () => {
+    const truth = [
+      { state_name: "Maryland" },
+      { state_name: "Massachusetts" },
+      { state_name: "New Jersey" },
+    ];
+    const spotMap = new Map([[normalised, truth]]);
+    const rows = (...names: string[]) => names.map((state_name) => ({ state_name }));
+
+    it("passes when every ground-truth row matches in order", () => {
+      const q = makeQuestion({ type: "spot_check", sql: spotSql, compareFields: ["state_name"] });
+      const resp = makeResponse({
+        rows: rows("Maryland", "Massachusetts", "New Jersey"),
+        rowCount: 3,
+      });
+      expect(grade(q, resp, null, spotMap).status).toBe("pass");
+    });
+
+    it("fails when only the first row matches", () => {
+      const q = makeQuestion({ type: "spot_check", sql: spotSql, compareFields: ["state_name"] });
+      const resp = makeResponse({ rows: rows("Maryland", "Hawaii", "New Jersey"), rowCount: 3 });
+      const result = grade(q, resp, null, spotMap);
+      expect(result.status).toBe("fail");
+      expect(result.details).toMatch(/row 2/i);
+    });
+
+    it("fails when rows are in the wrong order", () => {
+      const q = makeQuestion({ type: "spot_check", sql: spotSql, compareFields: ["state_name"] });
+      const resp = makeResponse({
+        rows: rows("Massachusetts", "Maryland", "New Jersey"),
+        rowCount: 3,
+      });
+      expect(grade(q, resp, null, spotMap).status).toBe("fail");
+    });
+
+    it("fails when the agent returned fewer rows than the ground truth", () => {
+      const q = makeQuestion({ type: "spot_check", sql: spotSql, compareFields: ["state_name"] });
+      const resp = makeResponse({ rows: rows("Maryland", "Massachusetts"), rowCount: 2 });
+      const result = grade(q, resp, null, spotMap);
+      expect(result.status).toBe("fail");
+      expect(result.details).toMatch(/2 rows.*3/);
+    });
+
+    it("passes in any order when ordered is false", () => {
+      const q = makeQuestion({
+        type: "spot_check",
+        sql: spotSql,
+        compareFields: ["state_name"],
+        ordered: false,
+      });
+      const resp = makeResponse({
+        rows: rows("New Jersey", "Maryland", "Massachusetts"),
+        rowCount: 3,
+      });
+      expect(grade(q, resp, null, spotMap).status).toBe("pass");
+    });
+
+    it("fails unordered matching when a ground-truth row is missing", () => {
+      const q = makeQuestion({
+        type: "spot_check",
+        sql: spotSql,
+        compareFields: ["state_name"],
+        ordered: false,
+      });
+      const resp = makeResponse({
+        rows: rows("New Jersey", "Maryland", "Hawaii"),
+        rowCount: 3,
+      });
+      const result = grade(q, resp, null, spotMap);
+      expect(result.status).toBe("fail");
+      expect(result.details).toMatch(/Massachusetts/);
+    });
+
+    it("does not let one agent row satisfy two ground-truth rows when unordered", () => {
+      const q = makeQuestion({
+        type: "spot_check",
+        sql: spotSql,
+        compareFields: ["state_name"],
+        ordered: false,
+      });
+      const dupTruth = new Map([[normalised, rows("Maryland", "Maryland")]]);
+      const resp = makeResponse({ rows: rows("Maryland", "Ohio"), rowCount: 2 });
+      expect(grade(q, resp, null, dupTruth).status).toBe("fail");
+    });
+  });
+
   it("returns error when spot-check rows not pre-fetched", () => {
     const q = makeQuestion({
       type: "spot_check",

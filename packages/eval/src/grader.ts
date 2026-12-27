@@ -239,16 +239,89 @@ function gradeSpotCheck(
     };
   }
 
-  const agentRow = response.rows[0];
-  if (agentRow === undefined) {
+  if (response.rows.length === 0) {
     return { status: "fail", details: "Agent returned 0 rows" };
   }
+  if (response.rows.length < groundTruth.length) {
+    return {
+      status: "fail",
+      details: `Agent returned ${response.rows.length} rows; ground truth has ${groundTruth.length}`,
+    };
+  }
 
-  const truthRow = groundTruth[0]!;
   const tolerance = validation.tolerance ?? 0;
+  const fields = validation.compareFields;
+  const failures =
+    validation.ordered === false
+      ? compareUnordered(groundTruth, response.rows, fields, tolerance)
+      : compareOrdered(groundTruth, response.rows, fields, tolerance);
+
+  if (failures.length > 0) {
+    return { status: "fail", details: failures.join("; ") };
+  }
+  const rowNote = groundTruth.length > 1 ? ` across ${groundTruth.length} rows` : "";
+  return {
+    status: "pass",
+    details: `Spot-check passed for fields: ${fields.join(", ")}${rowNote}`,
+  };
+}
+
+/** Row i of the agent result must match ground-truth row i. */
+function compareOrdered(
+  truthRows: Record<string, unknown>[],
+  agentRows: Record<string, unknown>[],
+  fields: string[],
+  tolerance: number,
+): string[] {
+  const failures: string[] = [];
+  truthRows.forEach((truthRow, i) => {
+    const rowFailures = compareRow(truthRow, agentRows[i]!, fields, tolerance);
+    const prefix = truthRows.length > 1 ? `row ${i + 1}: ` : "";
+    failures.push(...rowFailures.map((f) => prefix + f));
+  });
+  return failures;
+}
+
+/** Every ground-truth row must match a distinct agent row, in any order. */
+function compareUnordered(
+  truthRows: Record<string, unknown>[],
+  agentRows: Record<string, unknown>[],
+  fields: string[],
+  tolerance: number,
+): string[] {
+  const unused = new Set(agentRows.keys());
+  const failures: string[] = [];
+  for (const truthRow of truthRows) {
+    const match = [...unused].find(
+      (j) => compareRow(truthRow, agentRows[j]!, fields, tolerance).length === 0,
+    );
+    if (match === undefined) {
+      failures.push(`no agent row matches ${describeRow(truthRow, fields)}`);
+    } else {
+      unused.delete(match);
+    }
+  }
+  return failures;
+}
+
+function describeRow(row: Record<string, unknown>, fields: string[]): string {
+  return fields
+    .map((field) => {
+      const key = findFieldKey(row, field);
+      return `${field}=${key === null ? "?" : String(row[key])}`;
+    })
+    .join(", ");
+}
+
+function compareRow(
+  truthRow: Record<string, unknown>,
+  agentRow: Record<string, unknown>,
+  fields: string[],
+  tolerance: number,
+): string[] {
   const failures: string[] = [];
 
-  for (const field of validation.compareFields) {
+  for (const field of fields) {
     const truthKey = findFieldKey(truthRow, field);
     const agentKey = findFieldKey(agentRow, field);
 
@@ -270,37 +343,27 @@ function gradeSpotCheck(
     const agentNum = toNumber(agentVal);
 
     if (truthNum !== null && agentNum !== null) {
-      // Numeric comparison with tolerance
       if (Math.abs(truthNum - agentNum) > tolerance) {
         failures.push(
           `${field}: expected ${truthNum} got ${agentNum} (tolerance ±${tolerance})`,
         );
       }
-    } else {
-      // String comparison (case-insensitive, trimmed)
-      const normalise = (v: unknown): string => {
-        if (v === null || v === undefined) return "";
-        if (typeof v === "string") return v.toLowerCase().trim();
-        if (typeof v === "number" || typeof v === "boolean") {
-          return String(v).toLowerCase().trim();
-        }
-        return JSON.stringify(v).toLowerCase().trim();
-      };
-      if (normalise(truthVal) !== normalise(agentVal)) {
-        failures.push(
-          `${field}: expected "${String(truthVal)}" got "${String(agentVal)}"`,
-        );
-      }
+    } else if (normalise(truthVal) !== normalise(agentVal)) {
+      failures.push(`${field}: expected "${String(truthVal)}" got "${String(agentVal)}"`);
     }
   }
 
-  if (failures.length > 0) {
-    return { status: "fail", details: failures.join("; ") };
+  return failures;
+}
+
+/** Case-insensitive, trimmed string form for non-numeric comparison. */
+function normalise(v: unknown): string {
+  if (v === null || v === undefined) return "";
+  if (typeof v === "string") return v.toLowerCase().trim();
+  if (typeof v === "number" || typeof v === "boolean") {
+    return String(v).toLowerCase().trim();
   }
-  return {
-    status: "pass",
-    details: `Spot-check passed for fields: ${validation.compareFields.join(", ")}`,
-  };
+  return JSON.stringify(v).toLowerCase().trim();
 }
 
 // ---------------------------------------------------------------------------
