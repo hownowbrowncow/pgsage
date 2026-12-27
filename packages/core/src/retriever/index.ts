@@ -43,6 +43,8 @@ export interface RetrievedSchemaChunk {
 export interface IndexSchemaResult {
   /** Total rows upserted into schema_embeddings. */
   rowsUpserted: number;
+  /** Rows removed by `prune` (0 when pruning is off). */
+  rowsDeleted: number;
   /** Total tokens consumed by embedding calls. */
   totalTokens: number;
 }
@@ -57,6 +59,19 @@ export interface IndexSchemaOptions {
    * Default: false (upsert only updates the embedding + content).
    */
   force?: boolean;
+  /**
+   * Only index these tables, as "schema.table" refs. Use this to keep
+   * housekeeping tables (schema_embeddings, pgmigrations, …) out of the
+   * index. Throws if a listed table is missing from the schema.
+   * Default: every table in the schema.
+   */
+  tables?: string[];
+  /**
+   * Delete every schema_embeddings row that was not indexed by this call,
+   * in the same transaction. Use when this call indexes the complete set of
+   * agent-queryable objects. Default: false.
+   */
+  prune?: boolean;
 }
 
 export interface RetrieveOptions {
@@ -155,16 +170,18 @@ export async function indexSchema(
   pool: Pool,
   schema: IntrospectedSchema,
   provider: EmbeddingProvider,
-  _options: IndexSchemaOptions = {},
+  options: IndexSchemaOptions = {},
 ): Promise<IndexSchemaResult> {
-  if (schema.tables.length === 0) {
-    return { rowsUpserted: 0, totalTokens: 0 };
+  const tables = selectTables(schema, options.tables);
+
+  if (tables.length === 0) {
+    return { rowsUpserted: 0, rowsDeleted: 0, totalTokens: 0 };
   }
 
   // Build all (objectType, objectRef, content) tuples
   const chunks: Array<{ objectType: SchemaObjectType; objectRef: string; content: string }> = [];
 
-  for (const table of schema.tables) {
+  for (const table of tables) {
     chunks.push({
       objectType: "table",
       objectRef: `${table.schema}.${table.name}`,
@@ -188,8 +205,17 @@ export async function indexSchema(
   // Upsert into schema_embeddings
   const client = await pool.connect();
   let rowsUpserted = 0;
+  let rowsDeleted = 0;
   try {
     await client.query("BEGIN");
+
+    if (options.prune) {
+      const deleted = await client.query(
+        `DELETE FROM schema_embeddings WHERE NOT (object_ref = ANY($1::text[]))`,
+        [chunks.map((c) => c.objectRef)],
+      );
+      rowsDeleted = deleted.rowCount ?? 0;
+    }
 
     for (let i = 0; i < chunks.length; i++) {
       const chunk = chunks[i]!;
@@ -216,7 +242,18 @@ export async function indexSchema(
     client.release();
   }
 
-  return { rowsUpserted, totalTokens: embeddingResult.totalTokens };
+  return { rowsUpserted, rowsDeleted, totalTokens: embeddingResult.totalTokens };
+}
+
+function selectTables(schema: IntrospectedSchema, allowlist?: string[]): IntrospectedTable[] {
+  if (!allowlist) return schema.tables;
+
+  const byRef = new Map(schema.tables.map((t) => [`${t.schema}.${t.name}`, t]));
+  const missing = allowlist.filter((ref) => !byRef.has(ref));
+  if (missing.length > 0) {
+    throw new Error(`indexSchema: tables not found in schema: ${missing.join(", ")}`);
+  }
+  return allowlist.map((ref) => byRef.get(ref)!);
 }
 
 // ---------------------------------------------------------------------------

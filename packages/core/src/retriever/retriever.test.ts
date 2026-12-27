@@ -257,6 +257,78 @@ describe("indexSchema() — unit (mock DB)", () => {
     expect(insertedTexts).toHaveLength(4);
   });
 
+  function recordingPool() {
+    const calls: { sql: string; params?: unknown[] }[] = [];
+    const client = {
+      query: vi.fn((sql: string, params?: unknown[]) => {
+        calls.push({ sql, params });
+        return Promise.resolve({ rows: [], rowCount: 2 });
+      }),
+      release: vi.fn(),
+    };
+    const pool = { connect: vi.fn().mockResolvedValue(client) } as unknown as InstanceType<
+      typeof Pool
+    >;
+    return { pool, calls };
+  }
+
+  it("indexes only allowlisted tables when `tables` is set", async () => {
+    const provider = makeProvider();
+    const schema: IntrospectedSchema = {
+      tables: [
+        makeTable(),
+        makeTable({ schema: "public", name: "schema_embeddings" }),
+      ],
+      enums: [],
+    };
+    const { pool, calls } = recordingPool();
+
+    const result = await indexSchema(pool, schema, provider, { tables: ["chinook.album"] });
+
+    const refs = calls.filter((c) => c.sql.includes("INSERT")).map((c) => c.params?.[1]);
+    expect(result.rowsUpserted).toBe(4);
+    expect(refs.every((r) => String(r).startsWith("chinook.album"))).toBe(true);
+  });
+
+  it("throws when an allowlisted table is missing from the schema", async () => {
+    const provider = makeProvider();
+    const schema: IntrospectedSchema = { tables: [makeTable()], enums: [] };
+    const { pool } = recordingPool();
+
+    await expect(
+      indexSchema(pool, schema, provider, { tables: ["chinook.album", "public.missing"] }),
+    ).rejects.toThrow(/public\.missing/);
+  });
+
+  it("prunes rows for objects that were not indexed when `prune` is set", async () => {
+    const provider = makeProvider();
+    const schema: IntrospectedSchema = { tables: [makeTable()], enums: [] };
+    const { pool, calls } = recordingPool();
+
+    const result = await indexSchema(pool, schema, provider, { prune: true });
+
+    const del = calls.find((c) => c.sql.includes("DELETE FROM schema_embeddings"));
+    expect(del).toBeDefined();
+    expect(del!.params?.[0]).toEqual([
+      "chinook.album",
+      "chinook.album.album_id",
+      "chinook.album.title",
+      "chinook.album.artist_id",
+    ]);
+    expect(result.rowsDeleted).toBe(2);
+  });
+
+  it("does not delete anything without `prune`", async () => {
+    const provider = makeProvider();
+    const schema: IntrospectedSchema = { tables: [makeTable()], enums: [] };
+    const { pool, calls } = recordingPool();
+
+    const result = await indexSchema(pool, schema, provider);
+
+    expect(calls.some((c) => c.sql.includes("DELETE"))).toBe(false);
+    expect(result.rowsDeleted).toBe(0);
+  });
+
   it("returns zero for empty schema", async () => {
     const provider = makeProvider();
     const emptySchema: IntrospectedSchema = { tables: [], enums: [] };
@@ -264,6 +336,7 @@ describe("indexSchema() — unit (mock DB)", () => {
 
     const result = await indexSchema(mockPool, emptySchema, provider);
     expect(result.rowsUpserted).toBe(0);
+    expect(result.rowsDeleted).toBe(0);
     expect(result.totalTokens).toBe(0);
     const embedMock = provider.embed as ReturnType<typeof vi.fn>;
     expect(embedMock).not.toHaveBeenCalled();
@@ -344,6 +417,8 @@ describe("retrieve() — unit (mock provider, mock DB)", () => {
 // Integration tests — require Docker DB + VOYAGE_API_KEY
 // ---------------------------------------------------------------------------
 
+const CLEAR_CHINOOK_EMBEDDINGS = "DELETE FROM schema_embeddings WHERE object_ref LIKE 'chinook.%'";
+
 describe("retriever — integration (Docker + Voyage API)", () => {
   let pool: InstanceType<typeof Pool>;
   let chinookSchema: IntrospectedSchema;
@@ -366,13 +441,17 @@ describe("retriever — integration (Docker + Voyage API)", () => {
       return;
     }
 
-    // Clear embeddings table for a clean test run
-    await pool.query("DELETE FROM schema_embeddings");
+    // Only touch chinook rows: DATABASE_URL may point at a dev database whose
+    // real (Census) embeddings must survive the test run.
+    await pool.query(CLEAR_CHINOOK_EMBEDDINGS);
 
     chinookSchema = await introspect(pool, { schemas: ["chinook"] });
   }, 20_000);
 
   afterAll(async () => {
+    if (dbAvailable && apiAvailable) {
+      await pool.query(CLEAR_CHINOOK_EMBEDDINGS).catch(() => undefined);
+    }
     await pool?.end().catch(() => undefined);
   });
 
@@ -409,7 +488,7 @@ describe("retriever — integration (Docker + Voyage API)", () => {
     expect(first.rowsUpserted).toBe(second.rowsUpserted);
 
     const { rows } = await pool.query<{ count: string }>(
-      "SELECT count(*)::text FROM schema_embeddings",
+      "SELECT count(*)::text FROM schema_embeddings WHERE object_ref LIKE 'chinook.%'",
     );
     expect(Number(rows[0]!.count)).toBe(first.rowsUpserted);
   }, 60_000);
