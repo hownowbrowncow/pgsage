@@ -256,7 +256,7 @@ const result = validator.validate("SELECT 1");
 
 // Estimate cost before executing
 const est = estimator.createEstimator({ pool });
-const { exceedsThreshold, planCost } = await est.estimate(sql);
+const { exceedsThreshold, estimatedCost } = await est.estimate(sql);
 
 // Execute on a read-only pool with row limit
 const exec = executor.createExecutor({ pool: readonlyPool, rowLimit: 100 });
@@ -330,7 +330,7 @@ pgsage/
 │   └── eval/          @pgsage/eval    — evaluation harness
 ├── migrations/        node-pg-migrate SQL migrations
 ├── docker/            Docker Compose + Postgres init scripts
-├── docs/              technical briefs and architecture notes
+├── docs/              technical brief for the next release
 ├── design/            UI design comps
 └── backups/           pg_dump backups (gitignored)
 ```

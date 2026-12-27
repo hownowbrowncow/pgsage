@@ -42,6 +42,6 @@ backups/
 # npm pack output
 *.tgz
 
-# Eval results (machine-specific — scoreboard curated manually into docs/)
+# Eval results (machine-specific — scoreboard curated manually into README.md)
 packages/eval/results/*.json
 packages/eval/results/*.md

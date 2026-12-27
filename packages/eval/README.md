@@ -30,13 +30,13 @@ Results against `anthropic/claude-sonnet-4-6` after prompt tuning:
 
 ## Question Categories
 
-The 30 questions span all 8 Census ACS variable categories and four difficulty levels:
+The 30 questions span all 8 Census ACS variable categories and four question types:
 
 | Category | Description |
 |----------|-------------|
 | `simple` | Single variable lookup, named geography |
 | `ranking` | Top-N across geographies |
-| `computed` | Rate or percentage from raw counts |
+| `cross_category` | Combines variables or categories, often as computed rates |
 | `ambiguous` | Requires interpretive assumptions |
 
 Variable categories covered: `income`, `poverty`, `housing`, `employment`, `demographics`, `education`, `transportation`, `health_insurance`.
@@ -49,18 +49,18 @@ Questions are defined in `src/questions.ts` as an array of `EvalQuestion` object
 
 ```ts
 interface EvalQuestion {
-  id: string;                         // unique slug, e.g. "income-01"
+  id: string;                         // unique slug, e.g. "simple-01"
   question: string;                   // the natural-language question
-  category: "simple" | "ranking" | "computed" | "ambiguous";
+  category: "simple" | "ranking" | "cross_category" | "ambiguous";
   variableCategories: string[];       // expected ACS categories involved
   validation: {
-    type: "row_count" | "value_check" | "spot_check" | "assumption_check";
+    type: "sql_executes" | "row_count" | "contains_value" | "spot_check" | "assumptions_present" | "compound";
     // ... type-specific fields
   };
 }
 ```
 
-The `grader.ts` module scores each response against the validation spec and returns a `GradeResult` with correctness, execution status, and failure reasons.
+The `grader.ts` module scores each response against the validation spec and returns a `GradeResult` with a status (`pass`, `fail` or `error`) and details.
 
 ---
 

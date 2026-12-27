@@ -91,5 +91,4 @@ All server-only — never exposed to the browser (no `NEXT_PUBLIC_` prefix).
 
 ## Design References
 
-- [`docs/technical-brief-v2.md`](../../docs/technical-brief-v2.md) — full component specifications, API spec, and implementation phases
 - [`design/pgsage.dc.html`](../../design/pgsage.dc.html) — visual design comp with all 4 viz types and interaction states

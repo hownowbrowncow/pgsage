@@ -62,7 +62,7 @@ Each module is also accessible as a namespace export:
 import { validator, estimator, executor } from "@pgsage/core";
 
 const { valid, reason } = validator.validate(sql);
-const { exceedsThreshold, planCost } = await estimator.createEstimator({ pool }).estimate(sql);
+const { exceedsThreshold, estimatedCost } = await estimator.createEstimator({ pool }).estimate(sql);
 const { rows, fields, truncated } = await executor.createExecutor({ pool }).execute(sql);
 ```
 
