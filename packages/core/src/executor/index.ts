@@ -27,8 +27,8 @@ export interface ExecutorConfig {
    */
   rowLimit?: number;
   /**
-   * Per-query statement timeout in milliseconds, set with SET LOCAL on the
-   * acquired client before executing the query. Default: 30_000 ms.
+   * Per-query statement timeout in milliseconds, set with SET LOCAL inside
+   * the read-only transaction that wraps each query. Default: 30_000 ms.
    */
   statementTimeout?: number;
 }
@@ -57,6 +57,73 @@ export interface Executor {
 
 const DEFAULT_ROW_LIMIT = 500;
 const DEFAULT_STATEMENT_TIMEOUT = 30_000;
+
+/**
+ * Removes trailing semicolons, whitespace, and comments so a LIMIT clause can
+ * be appended safely. Scans the SQL so that `;` or `--` inside string
+ * literals, quoted identifiers, and dollar-quoted bodies are left alone.
+ * Validated SQL is a single statement, so any unquoted `;` is a terminator.
+ */
+export function stripTrailingTerminators(sql: string): string {
+  let lastSignificantEnd = 0;
+  let i = 0;
+
+  while (i < sql.length) {
+    const ch = sql[i]!;
+    const next = sql[i + 1];
+
+    if (ch === "-" && next === "-") {
+      const newline = sql.indexOf("\n", i);
+      i = newline === -1 ? sql.length : newline + 1;
+      continue;
+    }
+
+    if (ch === "/" && next === "*") {
+      const close = sql.indexOf("*/", i + 2);
+      i = close === -1 ? sql.length : close + 2;
+      continue;
+    }
+
+    if (ch === "'" || ch === '"') {
+      const escapes = ch === "'" && /[eE]/.test(sql[i - 1] ?? "");
+      let j = i + 1;
+      while (j < sql.length) {
+        if (escapes && sql[j] === "\\") {
+          j += 2;
+          continue;
+        }
+        if (sql[j] === ch) {
+          if (sql[j + 1] === ch) {
+            j += 2;
+            continue;
+          }
+          break;
+        }
+        j++;
+      }
+      i = Math.min(j + 1, sql.length);
+      lastSignificantEnd = i;
+      continue;
+    }
+
+    if (ch === "$") {
+      const tag = /^\$[A-Za-z_]*\$/.exec(sql.slice(i))?.[0];
+      if (tag) {
+        const close = sql.indexOf(tag, i + tag.length);
+        i = close === -1 ? sql.length : close + tag.length;
+        lastSignificantEnd = i;
+        continue;
+      }
+    }
+
+    if (ch !== ";" && !/\s/.test(ch)) {
+      lastSignificantEnd = i + 1;
+    }
+    i++;
+  }
+
+  return sql.slice(0, lastSignificantEnd);
+}
 
 /**
  * Returns true when the top-level SELECT/WITH already has a LIMIT clause so
@@ -105,18 +172,20 @@ export function createExecutor(config: ExecutorConfig): Executor {
     async execute(sql: string): Promise<ExecutionResult> {
       const client = await config.pool.connect();
       try {
-        // Apply a per-query timeout as an additional guard on top of the pool's
-        // global statement_timeout option.
+        // SET LOCAL only takes effect inside a transaction. READ ONLY also
+        // makes Postgres reject writes even if the role were to allow them.
+        await client.query("BEGIN TRANSACTION READ ONLY");
         await client.query(`SET LOCAL statement_timeout = ${statementTimeout}`);
 
-        // Append LIMIT only when the query doesn't already carry one.
-        const limitedSql = hasTopLevelLimit(sql) ? sql : `${sql} LIMIT ${rowLimit}`;
+        const body = stripTrailingTerminators(sql);
+        const hasLimit = hasTopLevelLimit(body);
+        const limitedSql = hasLimit ? body : `${body} LIMIT ${rowLimit}`;
 
         const res = await client.query(limitedSql);
 
         const rows = (res.rows as Record<string, unknown>[]);
         const fields = res.fields.map((f) => f.name);
-        const truncated = !hasTopLevelLimit(sql) && rows.length >= rowLimit;
+        const truncated = !hasLimit && rows.length >= rowLimit;
 
         return {
           rows,
@@ -125,6 +194,7 @@ export function createExecutor(config: ExecutorConfig): Executor {
           truncated,
         };
       } finally {
+        await client.query("ROLLBACK").catch(() => undefined);
         client.release();
       }
     },

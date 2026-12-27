@@ -40,7 +40,8 @@
     "lint": "eslint .",
     "test": "vitest run --passWithNoTests",
     "load:census": "tsx --env-file=../../.env src/census/index.ts",
-    "load:census:smoke": "tsx --env-file=../../.env src/census/index.ts --smoke"
+    "load:census:smoke": "tsx --env-file=../../.env src/census/index.ts --smoke",
+    "index:census": "tsx --env-file=../../.env src/census/index.ts --index-only"
   },
   "dependencies": {
     "@pgsage/core": "workspace:*",

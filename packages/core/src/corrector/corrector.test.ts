@@ -84,12 +84,14 @@ describe("createCorrector()", () => {
     const { planner } = makePlanner([initialPlan]);
     const corrector = createCorrector({ planner });
 
-    const execute = vi.fn().mockResolvedValue(makeExecResult(5));
+    const execResult = makeExecResult(5);
+    const execute = vi.fn().mockResolvedValue(execResult);
     const result = await corrector.correct("test q", NO_CONTEXT, initialPlan, execute);
 
     expect(result.plan.sql).toBe("SELECT 1");
     expect(result.attempts).toHaveLength(0);
     expect(result.exhausted).toBe(false);
+    expect(result.result).toBe(execResult);
     expect(execute).toHaveBeenCalledOnce();
   });
 

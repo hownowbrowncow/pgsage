@@ -30,7 +30,7 @@ export interface CorrectorConfig {
   maxRetries?: number;
 }
 
-export interface CorrectionResult {
+interface CorrectionBase {
   /** The final PlanResult (may be the original if no correction was needed). */
   plan: PlanResult;
   /**
@@ -38,9 +38,19 @@ export interface CorrectionResult {
    * plan succeeded.
    */
   attempts: PriorAttempt[];
-  /** True when the corrector gave up after maxRetries without a clean result. */
-  exhausted: boolean;
 }
+
+export type CorrectionResult =
+  | (CorrectionBase & {
+      exhausted: false;
+      /** The execution result of the winning plan — reuse it, don't re-run. */
+      result: ExecutionResult;
+    })
+  | (CorrectionBase & {
+      /** The corrector gave up after maxRetries without a clean result. */
+      exhausted: true;
+      result?: undefined;
+    });
 
 export interface Corrector {
   /**
@@ -170,7 +180,7 @@ export function createCorrector(config: CorrectorConfig): Corrector {
         }
 
         // Clean result — return it (with any accumulated prior attempts)
-        return { plan: currentPlan, attempts, exhausted: false };
+        return { plan: currentPlan, attempts, exhausted: false, result: execResult };
       }
 
       // Should be unreachable but TypeScript needs it

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { createExecutor } from "./index.js";
+import { createExecutor, stripTrailingTerminators } from "./index.js";
 import type pg from "pg";
 
 // ---------------------------------------------------------------------------
@@ -9,6 +9,11 @@ import type pg from "pg";
 interface MockQueryResult {
   rows: Record<string, unknown>[];
   fields: { name: string }[];
+}
+
+/** Transaction-control and SET statements issued by the executor itself. */
+function isControl(sql: string): boolean {
+  return /^(BEGIN|COMMIT|ROLLBACK|SET LOCAL)/.test(sql);
 }
 
 /**
@@ -22,8 +27,7 @@ function makePool(
 
   const client = {
     query: vi.fn(async (sql: string) => {
-      // The first call is always SET LOCAL statement_timeout — return empty
-      if (sql.startsWith("SET LOCAL")) return { rows: [], fields: [] };
+      if (isControl(sql)) return { rows: [], fields: [] };
       return handler(sql);
     }),
     release,
@@ -34,14 +38,12 @@ function makePool(
   } as unknown as InstanceType<typeof pg.Pool>;
 }
 
-/** Pool whose client throws on the data query (not on SET LOCAL). */
+/** Pool whose client throws on the data query (not on control statements). */
 function makeErrorPool(message: string): InstanceType<typeof pg.Pool> {
-  let callCount = 0;
   const release = vi.fn();
   const client = {
-    query: vi.fn(() => {
-      callCount++;
-      if (callCount === 1) return Promise.resolve({ rows: [], fields: [] }); // SET LOCAL
+    query: vi.fn((sql: string) => {
+      if (isControl(sql)) return Promise.resolve({ rows: [], fields: [] });
       return Promise.reject(new Error(message));
     }),
     release,
@@ -50,6 +52,32 @@ function makeErrorPool(message: string): InstanceType<typeof pg.Pool> {
     connect: vi.fn().mockResolvedValue(client),
   } as unknown as InstanceType<typeof pg.Pool>;
 }
+
+// ---------------------------------------------------------------------------
+// stripTrailingTerminators
+// ---------------------------------------------------------------------------
+
+describe("stripTrailingTerminators()", () => {
+  it.each([
+    ["SELECT 1", "SELECT 1"],
+    ["SELECT 1;", "SELECT 1"],
+    ["SELECT 1 ; ;\n\t", "SELECT 1"],
+    ["SELECT 1 -- note", "SELECT 1"],
+    ["SELECT 1; /* block */", "SELECT 1"],
+    ["SELECT 1 /* a; b */ ;", "SELECT 1"],
+    ["SELECT 'a;b' ;", "SELECT 'a;b'"],
+    ["SELECT 'a -- b'", "SELECT 'a -- b'"],
+    ["SELECT 'it''s;'", "SELECT 'it''s;'"],
+    ["SELECT E'x\\';'", "SELECT E'x\\';'"],
+    ['SELECT 1 AS "x;y";', 'SELECT 1 AS "x;y"'],
+    ["SELECT $$a;--b$$;", "SELECT $$a;--b$$"],
+    ["SELECT $t$a;$t$ -- c", "SELECT $t$a;$t$"],
+    ["SELECT 1\n-- line one\n-- line two\n", "SELECT 1"],
+    ["SELECT a -- c1\nFROM t; -- c2", "SELECT a -- c1\nFROM t"],
+  ])("%j → %j", (input, expected) => {
+    expect(stripTrailingTerminators(input)).toBe(expected);
+  });
+});
 
 // ---------------------------------------------------------------------------
 // Unit tests (mock pool — no Docker required)
@@ -123,7 +151,7 @@ describe("createExecutor()", () => {
     expect(result.truncated).toBe(false);
   });
 
-  it("issues SET LOCAL statement_timeout before the query", async () => {
+  it("runs the query inside a read-only transaction with SET LOCAL timeout", async () => {
     const queries: string[] = [];
     const release = vi.fn();
     const client = {
@@ -139,16 +167,71 @@ describe("createExecutor()", () => {
 
     const executor = createExecutor({ pool, statementTimeout: 5_000 });
     await executor.execute("SELECT 1");
-    expect(queries[0]).toBe("SET LOCAL statement_timeout = 5000");
+    expect(queries).toEqual([
+      "BEGIN TRANSACTION READ ONLY",
+      "SET LOCAL statement_timeout = 5000",
+      "SELECT 1 LIMIT 500",
+      "ROLLBACK",
+    ]);
+  });
+
+  it("rolls back the transaction when the query throws", async () => {
+    const queries: string[] = [];
+    const client = {
+      query: vi.fn((sql: string) => {
+        queries.push(sql);
+        if (isControl(sql)) return Promise.resolve({ rows: [], fields: [] });
+        return Promise.reject(new Error("boom"));
+      }),
+      release: vi.fn(),
+    };
+    const pool = {
+      connect: vi.fn().mockResolvedValue(client),
+    } as unknown as InstanceType<typeof pg.Pool>;
+
+    const executor = createExecutor({ pool });
+    await expect(executor.execute("SELECT 1")).rejects.toThrow("boom");
+    expect(queries.at(-1)).toBe("ROLLBACK");
+  });
+
+  it("strips a trailing semicolon before appending LIMIT", async () => {
+    let capturedSql = "";
+    const pool = makePool((sql) => {
+      capturedSql = sql;
+      return { rows: [], fields: [] };
+    });
+    const executor = createExecutor({ pool, rowLimit: 100 });
+    await executor.execute("SELECT * FROM public.estimates;  \n");
+    expect(capturedSql).toBe("SELECT * FROM public.estimates LIMIT 100");
+  });
+
+  it("strips trailing semicolons even when the query already has a LIMIT", async () => {
+    let capturedSql = "";
+    const pool = makePool((sql) => {
+      capturedSql = sql;
+      return { rows: [], fields: [] };
+    });
+    const executor = createExecutor({ pool, rowLimit: 100 });
+    await executor.execute("SELECT * FROM public.estimates LIMIT 10;");
+    expect(capturedSql).toBe("SELECT * FROM public.estimates LIMIT 10");
+  });
+
+  it("strips a trailing semicolon followed by a line comment", async () => {
+    let capturedSql = "";
+    const pool = makePool((sql) => {
+      capturedSql = sql;
+      return { rows: [], fields: [] };
+    });
+    const executor = createExecutor({ pool, rowLimit: 100 });
+    await executor.execute("SELECT 1; -- done");
+    expect(capturedSql).toBe("SELECT 1 LIMIT 100");
   });
 
   it("releases the client even when the query throws", async () => {
     const release = vi.fn();
-    let callCount = 0;
     const client = {
-      query: vi.fn(() => {
-        callCount++;
-        if (callCount === 1) return Promise.resolve({ rows: [], fields: [] }); // SET LOCAL
+      query: vi.fn((sql: string) => {
+        if (isControl(sql)) return Promise.resolve({ rows: [], fields: [] });
         return Promise.reject(new Error("query failed"));
       }),
       release,
@@ -223,6 +306,24 @@ describe.skipIf(!DB_URL)("createExecutor() — integration (real Postgres)", () 
     );
     expect(result.rowCount).toBe(2);
     expect(result.truncated).toBe(false);
+  });
+
+  it("handles a trailing semicolon without a LIMIT", async () => {
+    const executor = createExecutor({ pool, rowLimit: 3 });
+    const result = await executor.execute("SELECT artist_id FROM chinook.artist;");
+    expect(result.rowCount).toBe(3);
+  });
+
+  it("applies the per-query statement timeout", async () => {
+    const executor = createExecutor({ pool, statementTimeout: 1234 });
+    const result = await executor.execute("SELECT current_setting('statement_timeout') AS t");
+    expect(result.rows[0]?.["t"]).toBe("1234ms");
+  });
+
+  it("runs queries in a read-only transaction", async () => {
+    const executor = createExecutor({ pool });
+    const result = await executor.execute("SELECT current_setting('transaction_read_only') AS ro");
+    expect(result.rows[0]?.["ro"]).toBe("on");
   });
 
   it("rejects a write query from the read-only role", async () => {

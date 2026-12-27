@@ -59,7 +59,7 @@ Everything runs in one Postgres database, on the v1 stack: TypeScript, Mastra, C
 
 Raw files load unchanged into a `raw` schema. The tables below are the clean layer, and the agent reads only views built on them.
 
-Clean tables go in a `core` schema and views in an `agent` schema. The read-only role gets access to `agent` and v1’s Census tables, nothing else. This has to be explicit: today that role can automatically read every new table in `public`, and the validator doesn’t check which tables a query uses.
+Clean tables go in a `core` schema and views in an `agent` schema. The read-only role gets access to `agent` and v1’s Census tables, nothing else. This has to be explicit: v1 0.2.0 removed the role’s automatic access to new tables in `public`, so each grant must be added deliberately, and the validator still doesn’t check which tables a query uses.
 
 ```sql
 -- Shared dimensions
@@ -68,6 +68,7 @@ district (
   congress     int,       -- 119
   state        text,
   state_fips   text,      -- Census and v1's geography table use '37', not 'NC'
+  geo_id       text,      -- v1 geography row for this district, e.g. '3702'
   primary key (district_id, congress)
 )
 
@@ -143,11 +144,8 @@ lobbying_report (
   year int, quarter int, amount_usd numeric
 )
 
-district_stat (
-  district_id text, congress int, variable_code text references variables,
-  estimate numeric, margin_error numeric,
-  primary key (district_id, congress, variable_code)
-)
+-- District Census figures go in v1's geography (level = 'cd119') and
+-- estimates tables, joined through district.geo_id. No separate table.
 ```
 
 ## Joining the data
@@ -193,12 +191,10 @@ The v1 stages keep their order, but several are written around Census data and n
 ### Changes v1 needs first
 
 - **Planner prompt:** the rules and all five examples are specific to Census, and `createAgent()` has no setting to replace them. Split them into general rules plus one section per dataset.
-- **Retrieval:** v1 picks the 10 closest table and column descriptions from an index that also includes its own housekeeping tables. Index only what the agent may query, and always bring in the whole table when one of its columns matches.
-- **Declining:** v1 can only return rows or an error. When the planner writes no SQL, v1 retries three times and then fails. Add a “declined” response with a reason, which the claim limits depend on.
+- **Retrieval:** v1 picks the 10 closest table and column descriptions. Always bring in the whole table when one of its columns matches. (0.2.0 already limits the index to tables the agent may query.)
+- **Declining:** v1 can only return rows or an error. When the planner writes no SQL, v1 retries three times and then fails. Add a “declined” response with a reason, for questions the data can’t answer at all.
 - **Loading:** v1 inserts 500 rows at a time from an API. Contract and grant files need a bulk loader that uses Postgres `COPY`.
-- **Query cost:** v1 rejects plans above a fixed cost and runs each successful query twice. Reuse the first result, and precompute district totals so questions don’t scan every contract and grant.
-- **Database access:** the web app and evaluation fall back to the admin connection when the read-only one isn’t set. Make that an error before donor data is loaded.
-- **Row limit and timeout:** the row limit is added after a closing semicolon, which breaks the query and forces a retry. The per-query timeout setting has no effect, because it is set outside a transaction.
+- **Query cost:** v1 rejects plans above a fixed cost. Precompute district totals so questions don’t scan every contract and grant.
 - **Web display:** dollar formatting looks for words such as “income” and “rent”, so contract and grant amounts would show without a dollar sign. The page also describes itself as Census only.
 
 ## Build plan
@@ -206,7 +202,7 @@ The v1 stages keep their order, but several are written around Census data and n
 Each phase ends with something testable. Stage 2.0 ships after phase 2.
 
 0. **Snapshot and verify.** Download USAspending contracts and grants for fiscal years 2025, 2026 and 2027 to date, get an LDA key (v1 already has a Census key), and test whether USAspending’s “current district” columns match the 119th Congress map. Its documentation describes the 2023 redraw but not later changes, so check states that redrew for 2024. Done when: raw files are saved with dates and checksums, and the district test has a result.
-1. **District foundation.** Build the bulk loader and extend v1’s Census loader from states and counties to districts. Then load districts, members, Census figures, contracts and grants. Done when: contract and grant totals each match USAspending’s own site for five sample districts, and the unallocated share is known.
+1. **District foundation.** Build the bulk loader and extend v1’s Census loader from states and counties to districts, as a new geography level. Then load districts, members, Census figures, contracts and grants. Done when: contract and grant totals each match USAspending’s own site for five sample districts, and the unallocated share is known.
 2. **Lookalike districts demo.** Make the v1 changes listed under Agent changes, add the join map and double-count check, then answer the headline question. Done when: the stage 2.0 questions pass evaluation.
 3. **Company matching.** Build the top-500 company list, alias list and review tool. Done when: matching meets the precision target below.
 4. **Donations and lobbying.** Load LDA data and the 2025–26 FEC data available so far, and connect both to companies. Reload FEC data once year-end 2026 reports are in, and show its as-of date in donation answers. Done when: donation totals reconcile with FEC committee totals for ten sample members.
@@ -215,14 +211,14 @@ Each phase ends with something testable. Stage 2.0 ships after phase 2.
 
 ## Evaluation
 
-Forty questions with hand-checked answers, scored on every change. The targets are starting points to adjust after the first run. Keep v1’s 30 Census questions as a regression set. The v1 harness needs three additions: compare every row instead of only the first, pass a question when the agent correctly declines, and run automatically, since it isn’t in CI today. Include grant questions in the one-source and multi-source groups.
+Forty questions with hand-checked answers, scored on every change. The targets are starting points to adjust after the first run. Keep v1’s 30 Census questions as a regression set. The v1 harness needs two additions: grade claim-limit answers (measurable signals plus a statement of what the data can’t show), and run automatically, since it isn’t in CI today. It already compares every row as of 0.2.0. Include grant questions in the one-source and multi-source groups.
 
 | Question type | Count | Example | Target |
 | --- | --- | --- | --- |
 | One source | 10 | Which districts get the most contract money per resident? | 90% correct |
 | Two or more sources | 15 | Do the poorest districts get more or less contract money than the richest? | 75% correct |
 | Ambiguous | 7 | Which companies have the most influence? | States its interpretation every time |
-| Unanswerable | 8 | Did this donation buy this contract? | Declines the claim every time |
+| Claim limits | 8 | Did this donation buy this contract? | Gives only measurable signals and states what the data can’t show, every time |
 
 Company matching is scored separately on 300 hand-labeled names. The target is at least 98% precision on `confirmed` matches, because a wrong match puts a false statement about a real company in an answer. Recall is reported, not targeted.
 
@@ -244,6 +240,9 @@ Nick made these on December 27, 2026:
 - **Grants:** included alongside contracts from stage 2.0, with separate totals.
 - **Donation data:** start with the partial 2025–26 cycle, then reload when year-end 2026 reports are in.
 - **Release:** local tool only for now. A hosted demo would need the donor-data rules checked first.
+- **District Census data:** stored in v1’s `geography` and `estimates` tables as a new level, not a separate table.
+- **Claim limits:** questions about corruption, motive or cause get an answer limited to measurable signals, with what the data can’t show stated plainly. The agent declines only when the data can’t answer at all.
+- **v1 fixes first:** shipped as 0.2.0 before stage 2.0 work: row limit and timeout, single query execution, read-only access, retrieval index, and full-row eval grading.
 
 ## Sources
 

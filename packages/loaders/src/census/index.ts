@@ -9,8 +9,10 @@
  *   pnpm --filter @pgsage/loaders load:census          # full run (~3-5 min)
  *   pnpm --filter @pgsage/loaders load:census:smoke    # smoke test (~10 sec)
  *   pnpm --filter @pgsage/loaders load:census -- --smoke
+ *   pnpm --filter @pgsage/loaders index:census         # re-index embeddings only
  *
- * Required env vars: CENSUS_API_KEY, DATABASE_URL, VOYAGE_API_KEY
+ * Required env vars: CENSUS_API_KEY (not needed with --index-only),
+ * DATABASE_URL, VOYAGE_API_KEY
  */
 
 import pg from "pg";
@@ -29,6 +31,38 @@ import type { CensusConfig, LoadSummary } from "./types.js";
 // ---------------------------------------------------------------------------
 
 const isSmoke = process.argv.includes("--smoke");
+const isIndexOnly = process.argv.includes("--index-only");
+
+/**
+ * The tables the agent may query. Only these are embedded; anything else in
+ * schema_embeddings (housekeeping tables, test fixtures) is pruned.
+ */
+const CENSUS_TABLES = ["public.geography", "public.variables", "public.estimates"];
+
+async function indexCensusSchema(
+  pool: pg.Pool,
+  voyageApiKey: string,
+): Promise<retriever.IndexSchemaResult> {
+  const schema = await introspect(pool, { schemas: ["public"] });
+  const embedder = new VoyageEmbeddingProvider({ apiKey: voyageApiKey });
+  return indexSchema(pool, schema, embedder, { tables: CENSUS_TABLES, prune: true });
+}
+
+function logIndexResult(result: retriever.IndexSchemaResult): void {
+  console.log(`  ✓ ${result.rowsUpserted} schema embedding rows upserted`);
+  console.log(`  ✓ ${result.rowsDeleted} stale schema embedding rows pruned`);
+  console.log(`  ✓ ${result.totalTokens} embedding tokens consumed`);
+}
+
+async function runIndexOnly(databaseUrl: string, voyageApiKey: string): Promise<void> {
+  console.log("\npgsage Census schema re-index\n");
+  const pool = new pg.Pool({ connectionString: databaseUrl });
+  try {
+    logIndexResult(await indexCensusSchema(pool, voyageApiKey));
+  } finally {
+    await pool.end();
+  }
+}
 
 async function run(): Promise<void> {
   const startMs = Date.now();
@@ -38,9 +72,15 @@ async function run(): Promise<void> {
   const databaseUrl = process.env["DATABASE_URL"];
   const voyageApiKey = process.env["VOYAGE_API_KEY"];
 
-  if (!apiKey) throw new Error("CENSUS_API_KEY environment variable is required.");
   if (!databaseUrl) throw new Error("DATABASE_URL environment variable is required.");
   if (!voyageApiKey) throw new Error("VOYAGE_API_KEY environment variable is required.");
+
+  if (isIndexOnly) {
+    await runIndexOnly(databaseUrl, voyageApiKey);
+    return;
+  }
+
+  if (!apiKey) throw new Error("CENSUS_API_KEY environment variable is required.");
 
   const config: CensusConfig = {
     apiKey,
@@ -119,12 +159,9 @@ async function run(): Promise<void> {
 
     // --- 5. Schema embedding -----------------------------------------------
     console.log("Step 6/6: Introspecting schema and indexing embeddings...");
-    const schema = await introspect(pool, { schemas: ["public"] });
-    const embedder = new VoyageEmbeddingProvider({ apiKey: voyageApiKey });
-    const indexResult = await indexSchema(pool, schema, embedder);
+    const indexResult = await indexCensusSchema(pool, voyageApiKey);
     summary.embeddingTokens = indexResult.totalTokens;
-    console.log(`  ✓ ${indexResult.rowsUpserted} schema embedding rows upserted`);
-    console.log(`  ✓ ${indexResult.totalTokens} embedding tokens consumed`);
+    logIndexResult(indexResult);
 
     // --- Summary ------------------------------------------------------------
     summary.elapsedMs = Date.now() - startMs;

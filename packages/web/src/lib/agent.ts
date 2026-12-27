@@ -25,7 +25,7 @@ const GLOBAL_KEY = Symbol.for("pgsage-agent");
 
 function createSingleton(): AgentSingleton {
   const databaseUrl = requireEnv("DATABASE_URL");
-  const readonlyUrl = process.env["DATABASE_READONLY_URL"] ?? databaseUrl;
+  const readonlyUrl = requireEnv("DATABASE_READONLY_URL");
   const voyageApiKey = requireEnv("VOYAGE_API_KEY");
   requireEnv("ANTHROPIC_API_KEY"); // validated here; Mastra reads from env
 

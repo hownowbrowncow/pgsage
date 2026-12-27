@@ -11,7 +11,7 @@
  * Validation strategy (hybrid):
  *   - simple     → spot_check: run known-correct SQL, compare key field(s)
  *   - ranking    → compound: row_count (verify N rows returned) + spot_check
- *                  (verify the #1 result matches ground truth)
+ *                  (verify all N results match ground truth, in order)
  *   - cross_category → compound: sql_executes + row_count (sanity range)
  *                      some also include a spot_check on a key value
  *   - ambiguous  → compound: sql_executes + assumptions_present
@@ -220,7 +220,7 @@ export const EVAL_QUESTIONS: EvalQuestion[] = [
             WHERE g.level = 'county'
               AND e.variable_code = 'B01003_001E'
             ORDER BY e.estimate DESC NULLS LAST
-            LIMIT 1
+            LIMIT 10
           `,
           compareFields: ["county_name", "state_name"],
         },
@@ -246,7 +246,7 @@ export const EVAL_QUESTIONS: EvalQuestion[] = [
             WHERE g.level = 'state'
               AND e.variable_code = 'B19013_001E'
             ORDER BY e.estimate DESC NULLS LAST
-            LIMIT 1
+            LIMIT 5
           `,
           compareFields: ["state_name"],
         },
@@ -273,7 +273,7 @@ export const EVAL_QUESTIONS: EvalQuestion[] = [
             WHERE g.level = 'county'
               AND e.variable_code = 'B17001_002E'
             ORDER BY e.estimate DESC NULLS LAST
-            LIMIT 1
+            LIMIT 10
           `,
           compareFields: ["county_name", "state_name"],
         },
@@ -305,7 +305,7 @@ export const EVAL_QUESTIONS: EvalQuestion[] = [
               AND g.level = 'state'
               AND total.estimate > 0
             ORDER BY homeownership_rate ASC NULLS LAST
-            LIMIT 1
+            LIMIT 5
           `,
           compareFields: ["state_name"],
         },
@@ -332,7 +332,7 @@ export const EVAL_QUESTIONS: EvalQuestion[] = [
             WHERE g.level = 'state'
               AND e.variable_code = 'B19083_001E'
             ORDER BY e.estimate DESC NULLS LAST
-            LIMIT 1
+            LIMIT 10
           `,
           compareFields: ["state_name"],
         },
@@ -359,7 +359,7 @@ export const EVAL_QUESTIONS: EvalQuestion[] = [
             WHERE g.level = 'state'
               AND e.variable_code = 'B08301_021E'
             ORDER BY e.estimate DESC NULLS LAST
-            LIMIT 1
+            LIMIT 5
           `,
           compareFields: ["state_name"],
         },
@@ -386,7 +386,7 @@ export const EVAL_QUESTIONS: EvalQuestion[] = [
             WHERE g.level = 'county'
               AND e.variable_code = 'B08303_013E'
             ORDER BY e.estimate DESC NULLS LAST
-            LIMIT 1
+            LIMIT 10
           `,
           compareFields: ["county_name", "state_name"],
         },
@@ -414,7 +414,7 @@ export const EVAL_QUESTIONS: EvalQuestion[] = [
               AND e.variable_code = 'B25064_001E'
               AND e.estimate IS NOT NULL
             ORDER BY e.estimate DESC NULLS LAST
-            LIMIT 1
+            LIMIT 10
           `,
           compareFields: ["county_name", "state_name"],
         },

@@ -41,7 +41,7 @@ export default function DemoPage() {
                 </ExplainHeading>
                 <ExplainText inView={inView} delay={0.2}>
                   The question is embedded into a 1024-dimensional vector using
-                  Voyage AI&apos;s <code>voyage-3-lite</code> model. That vector is
+                  Voyage AI&apos;s <code>voyage-4-lite</code> model. That vector is
                   compared against pre-embedded descriptions of every table and
                   column in the database using pgvector&apos;s cosine distance
                   operator (<code>&lt;=&gt;</code>).
@@ -59,10 +59,10 @@ export default function DemoPage() {
                   baseDelay={0.4}
                   items={[
                     { label: "Provider", value: "Voyage AI" },
-                    { label: "Model", value: "voyage-3-lite" },
+                    { label: "Model", value: "voyage-4-lite" },
                     { label: "Dimensions", value: "1024" },
                     { label: "Metric", value: "cosine" },
-                    { label: "Top K", value: "12 chunks" },
+                    { label: "Top K", value: "10 chunks" },
                     { label: "Storage", value: "pgvector" },
                   ]}
                 />
@@ -70,7 +70,7 @@ export default function DemoPage() {
                   {`SELECT content, 1 - (embedding <=> $1) AS score
 FROM schema_embeddings
 ORDER BY embedding <=> $1
-LIMIT 12;`}
+LIMIT 10;`}
                 </ExplainCode>
               </>
             )}
@@ -197,18 +197,19 @@ SELECT ... LIMIT 10;`}
                   Errors become context
                 </ExplainHeading>
                 <ExplainText inView={inView} delay={0.2}>
-                  When execution fails — or when a query returns zero rows from
-                  a table that should have data — the corrector feeds the error
-                  message and the failing SQL back to the planner as additional
-                  context. The planner tries again with this information, up to
-                  three times.
+                  When execution fails — or when a query with no{" "}
+                  <code>WHERE</code> clause returns zero rows — the corrector
+                  feeds the error message and the failing SQL back to the
+                  planner as additional context. The planner tries again with
+                  this information, up to three times.
                 </ExplainText>
                 <ExplainText inView={inView} delay={0.3}>
-                  The zero-row heuristic is subtle but important: a query
-                  returning no results from a 808K-row table almost certainly
-                  means a wrong column name or bad filter — not that the data
-                  doesn&apos;t exist. Treating that as an error (rather than a valid
-                  empty result) leads to dramatically better user-facing answers.
+                  The zero-row heuristic is deliberately narrow. An unfiltered
+                  query over a table with 808K rows can&apos;t legitimately come
+                  back empty, so that result is treated as a bug — usually a
+                  wrong table or join. Once a query has a <code>WHERE</code>{" "}
+                  clause, an empty result may simply mean nothing matched, so
+                  it&apos;s returned as-is rather than retried.
                 </ExplainText>
                 <ExplainPills
                   inView={inView}
@@ -216,19 +217,18 @@ SELECT ... LIMIT 10;`}
                   items={[
                     { label: "Max retries", value: "3" },
                     { label: "Trigger 1", value: "exec error" },
-                    { label: "Trigger 2", value: "zero rows" },
+                    { label: "Trigger 2", value: "0 rows, no WHERE" },
                     { label: "Context", value: "error + SQL" },
                     { label: "Logged", value: "all attempts" },
                   ]}
                 />
                 <ExplainCode inView={inView} delay={0.72}>
-                  {`interface ErrorContext {
-  previousSql:   string;
-  errorMessage:  string;
-  attemptNumber: number;
+                  {`interface PriorAttempt {
+  sql:   string;
+  error: string;
 }
-// Fed back into the planner prompt
-// on each retry`}
+// Every failed attempt so far is fed
+// back into the planner prompt on retry`}
                 </ExplainCode>
               </>
             )}

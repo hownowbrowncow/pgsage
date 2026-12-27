@@ -49,10 +49,12 @@ After loading, the schema is indexed into `public.schema_embeddings` using Voyag
 
 After data load, `indexSchema()` from `@pgsage/core` generates natural-language descriptions of each table and column, embeds them with Voyage AI, and upserts into `schema_embeddings`. This enables the retriever to find relevant schema context via cosine similarity.
 
-Re-index at any time:
+Only the three agent-queryable tables above are indexed (`tables` option). Anything else in `schema_embeddings`, such as housekeeping tables or test fixtures, is pruned in the same transaction (`prune` option).
+
+Re-index at any time without re-downloading Census data:
 
 ```sh
-pnpm --filter @pgsage/loaders load:census  # re-runs indexing automatically
+pnpm --filter @pgsage/loaders index:census  # embeddings only, no CENSUS_API_KEY needed
 ```
 
 ---
@@ -63,7 +65,7 @@ Each loader follows the same pattern:
 
 1. Fetch data from the source API
 2. Upsert into `geography`, `variables`, and `estimates` tables
-3. Call `indexSchema()` to update embeddings
+3. Call `indexSchema()` with an explicit `tables` allowlist to update embeddings
 
 Add a new entry point in `src/<dataset>/index.ts` and a corresponding script in `package.json`. The retriever and planner automatically pick up any new schema content on next query.
 

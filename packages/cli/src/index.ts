@@ -10,7 +10,7 @@
  *
  * Environment variables (set in shell or .env file):
  *   DATABASE_URL          — required
- *   DATABASE_READONLY_URL — optional (falls back to DATABASE_URL)
+ *   DATABASE_READONLY_URL — required
  *   VOYAGE_API_KEY        — required
  *   ANTHROPIC_API_KEY     — required
  */
@@ -132,7 +132,7 @@ ${chalk.bold("Examples:")}
 
 ${chalk.bold("Environment variables:")}
   DATABASE_URL           Read-write Postgres connection string (required)
-  DATABASE_READONLY_URL  Read-only connection string (optional, falls back to DATABASE_URL)
+  DATABASE_READONLY_URL  Read-only connection string, pgsage_readonly role (required)
   VOYAGE_API_KEY         Voyage AI API key (required)
   ANTHROPIC_API_KEY      Anthropic API key (required)
 

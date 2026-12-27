@@ -48,8 +48,9 @@ export interface ContainsValueValidation {
 }
 
 /**
- * Run a known-correct SQL query against the DB and compare key fields
- * from its first row against the first row of the agent's result.
+ * Run a known-correct SQL query against the DB and compare key fields of
+ * every ground-truth row against the agent's result. The agent must return
+ * at least as many rows as the ground truth.
  *
  * This is the primary strategy for simple lookups and ranking questions —
  * the ground truth is always derived from the actual loaded data, so it
@@ -59,8 +60,14 @@ export interface SpotCheckValidation {
   type: "spot_check";
   /** Known-correct SQL to run as ground truth. Must return at least 1 row. */
   sql: string;
-  /** Fields to compare between the ground-truth row and the agent's first row. */
+  /** Fields to compare between each ground-truth row and its agent row. */
   compareFields: string[];
+  /**
+   * true (default): agent row i must match ground-truth row i — use for
+   * rankings. false: each ground-truth row must match a distinct agent row
+   * in any order.
+   */
+  ordered?: boolean;
   /**
    * Absolute numeric tolerance applied to all numeric compareFields.
    * Useful when the agent rounds or formats numbers slightly differently.
